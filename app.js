@@ -4,6 +4,10 @@
 (function () {
   "use strict";
 
+  // English or French (stage menu › Language). Text written here goes through T(); the
+  // screens built once are translated in place by i18n.js. See relocalize() at the end.
+  var T = window.I18N.t;
+
   /* ------------------------------------------------------------------ *
    * Config — straight from the Figma prototype                          *
    * ------------------------------------------------------------------ */
@@ -129,11 +133,11 @@
         '<picture class="banner">' +
         '  <source srcset="assets/approved-banner-still.webp" media="(prefers-reduced-motion: reduce)">' +
         '  <img src="assets/approved-banner.webp" alt="Approved. Payment accepted" data-replay>' +
-        "</picture>" +
+        "</picture>" + liveBanner() +
         '<img class="cb-logo" src="assets/cb-logo@2x.webp" alt="CB" data-method-only="card">';   // Alipay: no logo (Figma 5987:6218)
     } else if (cfg.body === "receipt") {
       body =
-        '<img class="banner" src="assets/approved-banner-still.webp" alt="Approved. Payment accepted">' +
+        '<img class="banner" src="assets/approved-banner-still.webp" alt="Approved. Payment accepted">' + liveBanner() +
         '<p class="receipt-title">Cardholder receipt?</p>' +
         '<p class="receipt-label receipt-label--digital">Digital receipt options</p>' +
         // View receipt opens the ticket (Figma wires "Send by email"; changed on request 2026-11-11).
@@ -169,6 +173,19 @@
     );
   }
 
+  // The Approved banner drawn in HTML, for languages other than English: the banner images
+  // have "APPROVED / PAYMENT ACCEPTED" baked in. Same colours and layout as the image;
+  // styles.css shows one or the other by the page language and plays it in on Approved.
+  function liveBanner() {
+    return (
+      '<div class="banner banner--live" role="img" aria-label="Approved. Payment accepted">' +
+      '<span class="banner__bar"></span>' +
+      '<span class="banner__text"><span class="banner__l1">Approved</span><span class="banner__l2">Payment accepted</span></span>' +
+      '<svg class="banner__tick" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32"/><path d="M20 33l8.5 8.5L45 25"/></svg>' +
+      "</div>"
+    );
+  }
+
   // One row of the receipt options list. Only rows with an action respond; the rest are
   // shown as designed but inert (Figma wires nothing to them).
   function receiptOption(key, label, icon, top, action) {
@@ -192,7 +209,9 @@
     var big = '<span class="ticket__space ticket__space--big"></span>';
     var amountAttr = details ? "data-detail-amount" : "data-amount-value";
     var label = copy === "merchant" ? "Merchant receipt" : "Customer receipt";
-    copy = details ? '<span data-ticket-copy>customer</span>' : copy || "customer";
+    // On the duplicate, which copy it is changes with the button that opened it (open-copy).
+    copy = (copy === "merchant" ? "merchant" : "customer") + " receipt";
+    if (details) copy = "<span data-ticket-copy>" + copy + "</span>";
     // On a duplicate (transaction details) the buttons under the ticket work: @ emails it, print
     // only gives press feedback for now. The sale's own ticket keeps them as designed (not wired).
     var btn = function (kind, icon, attrs) {
@@ -220,7 +239,7 @@
       line("XXXXXXXXXXXX4751") + line("D2429E7B493D9005") + space +
       line("200 001 000018 72 C @") + line("authorization: 777122") + big + big +
       line("ref.<br>amount: <span " + amountAttr + ">0,00</span> eur") + big + big +
-      line("sale<br>" + copy + " receipt<br>please keep") +
+      line("sale<br>" + copy + "<br>please keep") +
       "    </div>" +
       '    <img class="ticket__edge" src="assets/ticket-edge-bottom.svg" alt="">' +
       "  </div>" +
@@ -405,7 +424,7 @@
     }
 
     var cfg = TXN_SCREENS[id];
-    announce(cfg ? cfg.announce : APP_ANNOUNCE[id] || OLD_ANNOUNCE[id] || "Enter the amount. " + amountText() + " euros");
+    announce(T(cfg ? cfg.announce : APP_ANNOUNCE[id] || OLD_ANNOUNCE[id] || "Enter the amount. {amount} euros", { amount: amountText() }));
 
     // Keyboard focus would otherwise stay on a control of the screen that just left.
     if (!to.contains(document.activeElement)) {
@@ -521,13 +540,75 @@
   var printBtn = views["details"].querySelector("[data-action='open-print']");
   var copyTicket = views["details"].querySelector(".ticket--details");
 
-  // Figma 5991:7759: one day of card payments, 15,00 € each, in this order of outcomes.
-  var transactions = "DAAADDADADDDDDDDDDDD".split("").map(function (s, i) {
-    return {
-      id: "f" + i, day: "17 janvier 2025", time: "14:20", cents: 1500,
-      status: s === "A" ? "accepted" : "declined", date: "10/11/2025 at 17:12:04"
+  /* ---- The history's sample activity ----
+     Generated back from today, so the prototype always has recent payments whatever day it is
+     opened: POOL_DAYS days of card activity, 4 to 12 a day (fewer on Sundays), between 08:30
+     and 21:30, none later than now. Each day is drawn from a generator seeded with its date, so
+     a day reads the same on every reload and yesterday's payments don't change tomorrow.
+     Mostly CB debits, with Mastercard and Visa, a few refunds (credits) and cancellations, and
+     about one in eight declined. Everything before today has been collected; today's
+     transactions go out in tonight's file collection. */
+  var POOL_DAYS = 45;
+  var SCHEMES = {
+    cb: { name: "CB", logo: "assets/cb-small.svg", w: 36, h: 25 },
+    mastercard: { name: "Mastercard", logo: "assets/scheme-mastercard.svg", w: 36, h: 25 },
+    visa: { name: "Visa", logo: "assets/scheme-visa.svg", w: 51, h: 25 }
+  };
+
+  function seededRandom(seed) {   // mulberry32: the same seed gives the same sequence
+    return function () {
+      seed = (seed + 0x6d2b79f5) | 0;
+      var r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
     };
-  });
+  }
+
+  function generatePool(now) {
+    var today = midnight(now), pool = [];
+    for (var d = 0; d < POOL_DAYS; d++) {
+      var day = addDays(today, -d);
+      var rand = seededRandom(day.getFullYear() * 10000 + (day.getMonth() + 1) * 100 + day.getDate());
+      var n = 4 + Math.floor(rand() * 9);
+      if (day.getDay() === 0) n = Math.ceil(n / 2);
+      // Past days trade 08:30–21:30. Today's payments all fall before now, so "today" is never
+      // empty while the prototype is shown: between opening and now (the last 3 h before 08:30).
+      var open = 510, span = 780;
+      if (d === 0) {
+        var nowMin = now.getHours() * 60 + now.getMinutes();
+        open = nowMin > 540 ? 510 : Math.max(0, nowMin - 180);
+        span = Math.max(1, Math.min(nowMin, 1290) - open);
+        n = Math.max(3, Math.round(n * Math.max(0.5, span / 780)));
+      }
+      var rows = [];
+      for (var i = 0; i < n; i++) {
+        var at = new Date(day);
+        at.setHours(0, open + Math.floor(rand() * span), Math.floor(rand() * 60), 0);
+        var pick = rand();
+        var kind = rand();
+        rows.push({
+          date: at,
+          // Small baskets are the most common: 2 € to about 160 €, to the 10 cents.
+          cents: Math.round((2 + Math.pow(rand(), 2.4) * 158) * 10) * 10,
+          scheme: pick < 0.62 ? "cb" : pick < 0.85 ? "mastercard" : "visa",
+          last4: String(1000 + Math.floor(rand() * 9000)),
+          kind: kind < 0.05 ? "credit" : kind < 0.09 ? "cancellation" : "debit",
+          status: rand() < 0.12 ? "declined" : "accepted"
+        });
+      }
+      rows.filter(function (r) { return r.date <= now; })
+        .sort(function (a, b) { return b.date - a.date; })
+        .forEach(function (r, i) {
+          r.id = "p" + d + "-" + i;
+          r.method = "card";
+          r.collected = d > 0;
+          pool.push(r);
+        });
+    }
+    return pool;
+  }
+
+  var transactions = generatePool(new Date());   // newest first
   var journalDirty = true;
   var collapsedDays = {};
   var detailTxn = null;
@@ -535,20 +616,30 @@
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function euros(cents) { return fmt.format(cents / 100) + " €"; }
   function clock(d) { return pad(d.getHours()) + ":" + pad(d.getMinutes()); }   // "17:12"
-  function longStamp(d) { return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " at " + clock(d) + ":" + pad(d.getSeconds()); }   // "10/11/2025 at 17:12:04"
-  var dayFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  function longStamp(d) {   // "10/11/2025 at 17:12:04", "10/11/2025 à 17:12:04"
+    return T("{date} at {time}", { date: pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear(), time: clock(d) + ":" + pad(d.getSeconds()) });
+  }
+  // Day headers in the history: "30 November 2026", "30 novembre 2026".
+  // French writes the first of the month "1er": "1er novembre 2026", "1er nov. 2026".
+  function frFirst(text, d) { return window.I18N.lang() === "fr" && d.getDate() === 1 ? text.replace(/^1(?=\s)/, "1er") : text; }
+  function dayLabel(d) { return frFirst(new Intl.DateTimeFormat(window.I18N.locale(), { day: "numeric", month: "long", year: "numeric" }).format(d), d); }
+
+  // Credits (refunds) and cancellations take money back: they show and count as negative.
+  function signedCents(t) { return t.kind === "credit" || t.kind === "cancellation" ? -t.cents : t.cents; }
 
   // A sale approved in the payment flow shows up in the history, under today's date.
   function recordSale() {
     var now = new Date();
     transactions.unshift({
       id: "s" + now.getTime(),
-      day: dayFmt.format(now),
-      time: clock(now),
       cents: parseInt(digits || "0", 10),
       status: "accepted",
+      kind: "debit",
+      scheme: "cb",
+      last4: "4751",   // the card on the sale's ticket
       method: payMethod,
-      date: longStamp(now)
+      collected: false,
+      date: now
     });
     journalDirty = true;
     // …and counts in the daily summary of the business day it falls in.
@@ -560,14 +651,36 @@
   var applied = {};
   var draft = {};
 
-  // The sample data is all CB debit card payments on one merchant account, already
-  // collected, so only status really splits it; the other groups keep or empty the list.
-  function matches(t, f) {
-    if (f.type && f.type !== "debit") return false;
+  // Period chips above the list. Each runs from midnight on its first day until now.
+  var PERIODS = {
+    today: function (now) { return midnight(now); },
+    "7d": function (now) { return addDays(midnight(now), -6); },
+    "30d": function (now) { return addDays(midnight(now), -29); },
+    month: function (now) { return new Date(now.getFullYear(), now.getMonth(), 1); }
+  };
+  var period = "today";
+
+  // One merchant account, so that filter keeps everything. The scheme chips are CB (three, as
+  // designed) and Mastercard; "Search by" isn't wired.
+  function matches(t, f, from) {
+    if (t.date < from) return false;
+    if (f.type && f.type !== (t.kind || "debit")) return false;
     if (f.status && f.status !== t.status) return false;
-    if (f.scheme && (f.scheme.indexOf("cb") !== 0 || t.method === "alipay")) return false;
-    if (f.collection === "not-collected") return false;
+    if (f.scheme && (t.method === "alipay" || t.scheme !== (f.scheme.indexOf("cb") === 0 ? "cb" : f.scheme))) return false;
+    if (f.collection && (f.collection === "collected") !== !!t.collected) return false;
     return true;
+  }
+
+  function pickPeriod(btn) {
+    period = btn.getAttribute("data-period");
+    views["journal"].querySelectorAll("[data-action='pick-period']").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b === btn));
+    });
+    btn.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
+    renderJournal();
+    journalList.scrollTop = 0;
+    cascadeJournal(0);
+    announce(btn.textContent.trim() + ". " + T("{n} transactions", { n: journalList.querySelectorAll(".txn").length }));
   }
 
   var FILTER_GROUPS = ["type", "status", "merchant", "scheme", "collection"];
@@ -580,7 +693,7 @@
     var n = activeFilterCount();
     filterBadge.hidden = n === 0;
     filterBadge.textContent = n;
-    filterBtn.setAttribute("aria-label", n ? "Filters, " + n + " active" : "Filters");
+    filterBtn.setAttribute("aria-label", n ? T("Filters, {n} active", { n: n }) : T("Filters"));
   }
 
   // The pills under the date range repeat the applied filters, worded as in the sheet
@@ -602,7 +715,7 @@
       }
       filterPills.appendChild(pill);
     });
-    if (!filterPills.children.length) filterPills.innerHTML = "<span>all</span>";
+    if (!filterPills.children.length) filterPills.innerHTML = "<span>" + T("all") + "</span>";
     filterPills.scrollLeft = 0;
   }
 
@@ -623,42 +736,63 @@
   /* ---- History list ---- */
 
   // `inert`: the same row, shown but not openable (a payment link's attempts).
+  // "Debit accepted", "Credit declined", "Cancellation accepted"…
+  function statusLabel(t) {
+    var kind = t.kind || "debit";
+    return T(kind.charAt(0).toUpperCase() + kind.slice(1) + " " + t.status);
+  }
+  function txnAmount(t) { var c = signedCents(t); return c < 0 ? "-" + euros(-c) : euros(c); }
+
+  // `inert`: the same row, shown but not openable (a payment link's attempts).
+  // A row with no card details (a payment link's attempt) shows the sample card ∗∗∗∗ 6666 CB.
   function rowHtml(t, inert) {
-    var label = t.status === "accepted" ? "Debit accepted" : "Debit declined";
+    var label = statusLabel(t);
     var alipay = t.method === "alipay";
+    var scheme = SCHEMES[t.scheme] || SCHEMES.cb;
+    var last4 = t.last4 || "6666";
+    var time = t.time || clock(t.date);
     var tag = inert ? "div" : "button";
     return (
       (inert ? '<div class="txn txn--static">'
         : '<button class="txn" type="button" data-action="open-details" data-id="' + t.id + '"' +
-          ' aria-label="' + t.time + (alipay ? ", Alipay+, " : ", card ending 6666, ") + label + ", " + euros(t.cents) + '">') +
-      '<span class="txn__time"><span>' + t.time + '</span><img src="assets/icon-history.svg" alt="" width="32" height="32"></span>' +
+          ' aria-label="' + time + ", " + (alipay ? "Alipay+" : scheme.name + " " + T("card ending {n}", { n: last4 })) + ", " + label + ", " + txnAmount(t) + '">') +
+      '<span class="txn__time"><span>' + time + '</span><img src="assets/icon-history.svg" alt="" width="32" height="32"></span>' +
       '<span class="txn__sep"></span>' +
       '<span class="txn__info">' +
       (alipay
         ? '<span class="txn__pan"><img src="assets/alipay-logo@2x.png" alt="" width="86" height="25"></span>'
-        : '<span class="txn__pan">∗∗∗∗ 6666<img src="assets/cb-small.svg" alt="" width="36" height="25"></span>') +
+        : '<span class="txn__pan">∗∗∗∗ ' + last4 + '<img src="' + scheme.logo + '" alt="" width="' + scheme.w + '" height="' + scheme.h + '"></span>') +
       '<span class="txn__status"><img src="assets/status-' + t.status + '.svg" alt="" width="32" height="32">' + label + "</span>" +
       "</span>" +
-      '<span class="txn__amount">' + euros(t.cents) + "</span>" +
+      '<span class="txn__amount">' + txnAmount(t) + "</span>" +
       '<img src="assets/icon-next.svg" alt="" width="32" height="32">' +
       "</" + tag + ">"
     );
   }
 
+  // Accepted transactions count in the totals; declined ones are listed but move no money.
+  function netTotal(rows) {
+    var c = rows.reduce(function (sum, t) { return t.status === "accepted" ? sum + signedCents(t) : sum; }, 0);
+    return c < 0 ? "-" + euros(-c) : euros(c);
+  }
+
   function renderJournal() {
     journalDirty = false;
-    var shown = transactions.filter(function (t) { return matches(t, applied); });
+    var now = new Date();
+    var from = PERIODS[period](now);
+    var shown = transactions.filter(function (t) { return matches(t, applied, from); });
+    views["journal"].querySelector("[data-journal-period]").textContent = stamp(from) + " → " + stamp(now);
+    views["journal"].querySelector("[data-journal-total]").textContent = T("Total of transactions:") + " " + netTotal(shown);
     if (!shown.length) {
-      journalList.innerHTML = '<p class="journal-empty">No transactions match these filters.</p>';
+      journalList.innerHTML = '<p class="journal-empty">' + T("No transactions match these filters.") + "</p>";
       return;
     }
-    journalList.innerHTML = groupByDay(shown, function (t) { return t.day; }).map(function (g) {
-      var total = g.rows.reduce(function (sum, t) { return sum + t.cents; }, 0);
+    journalList.innerHTML = groupByDay(shown, function (t) { return dayLabel(t.date); }).map(function (g) {
       var open = !collapsedDays[g.day];
       return (
         '<div class="day-group">' +
         '<button class="day" type="button" data-action="toggle-day" data-day="' + g.day + '" aria-expanded="' + open + '">' +
-        '<span class="day__label" lang="fr">' + g.day + "</span><span>" + euros(total) + "</span>" +
+        '<span class="day__label">' + g.day + "</span><span>" + netTotal(g.rows) + "</span>" +
         '<img src="assets/icon-down.svg" alt=""></button>' +
         '<div class="day-rows"' + (open ? "" : " hidden") + ">" + g.rows.map(function (t) { return rowHtml(t); }).join("") + "</div>" +
         "</div>"
@@ -790,7 +924,7 @@
         { duration: 200, delay: 200, easing: EASE_IN, fill: "backwards" });
     }
     drawer.querySelector("button.menu__item.is-current").focus({ preventScroll: true });
-    announce("Menu");
+    announce(T("Menu"));
   }
 
   function closeMenu(restoreFocus) {
@@ -834,16 +968,37 @@
     var t = transactions.filter(function (x) { return x.id === id; })[0];
     if (!t) return;
     detailTxn = t;
+    fillDetails(t);
+    go("details", EASE_IN_300);
+    views["details"].querySelector("[data-action='back-to-journal']").focus({ preventScroll: true });
+  }
+
+  function fillDetails(t) {
     var d = views["details"];
     d.setAttribute("data-method", t.method || "card");   // card or Alipay+ line, and the duplicate ticket
     var amount = fmt.format(t.cents / 100);
-    d.querySelector("[data-detail='amount']").textContent = amount;
-    d.querySelector("[data-detail='date']").textContent = t.date;
-    d.querySelector("[data-detail='status']").textContent = t.status === "accepted" ? "Debit accepted" : "Debit declined";
+    var scheme = SCHEMES[t.scheme] || SCHEMES.cb;
+    var logo = d.querySelector("[data-detail='scheme']");
+    d.querySelector("[data-detail='pan']").textContent = "∗∗∗∗ " + (t.last4 || "6666");
+    logo.src = scheme.logo; logo.alt = scheme.name;
+    logo.width = Math.round(scheme.w * 36 / 25); logo.height = 36;
+    d.querySelector("[data-detail='amount']").textContent = signedCents(t) < 0 ? "-" + amount : amount;
+    d.querySelector("[data-detail='date']").textContent = longStamp(t.date);
+    // Collected the night after the sale, at 02:00; today's go out in tonight's collection.
+    var collAt = t.collected ? addDays(midnight(t.date), 1) : null;
+    if (collAt) collAt.setHours(2, 0, 7);
+    d.querySelector("[data-detail='coll-date']").textContent = collAt ? longStamp(collAt) : T("Not collected yet");
+    d.querySelector("[data-detail='coll-ref']").textContent = collAt ? String(580000 + Math.floor(collAt / 86400000) % 10000) : "-";
+    d.querySelector("[data-detail='status']").textContent = statusLabel(t);
     d.querySelector("[data-detail='status-icon']").src = "assets/status-" + t.status + ".svg";
     copyTicket.querySelector("[data-detail-amount]").textContent = amount;
-    go("details", EASE_IN_300);
-    d.querySelector("[data-action='back-to-journal']").focus({ preventScroll: true });
+  }
+
+  // Which copy the duplicate is ("customer" or "merchant"): its label, heading and last line.
+  function setCopy(which) {
+    copyTicket.setAttribute("data-copy", which);
+    copyTicket.querySelector("[data-ticket-copy]").textContent = T(which + " receipt");
+    copyTicket.setAttribute("aria-label", T(which === "merchant" ? "Merchant receipt" : "Customer receipt"));
   }
 
   function backToJournal() {
@@ -854,7 +1009,7 @@
 
   function closeCopy() {   // Figma: Back, no transition
     showLayer(printLayer, 0);
-    hideLayer(copyTicket, 0, printLayer.querySelector("[data-copy='" + copyTicket.querySelector("[data-ticket-copy]").textContent + "']"));
+    hideLayer(copyTicket, 0, printLayer.querySelector("[data-copy='" + (copyTicket.getAttribute("data-copy") || "customer") + "']"));
   }
 
   // Returns true when the click belonged to the Transaction History flow.
@@ -864,12 +1019,13 @@
       case "close-menu": closeMenu(true); return true;
       case "menu-go": menuGo(el); return true;
       case "toggle-day": toggleDay(el); return true;
+      case "pick-period": pickPeriod(el); return true;
       case "open-details": openDetails(el.getAttribute("data-id")); return true;
       case "open-filters":
         draft = Object.assign({}, applied);
         syncChips();
         showLayer(filtersLayer, 300, ".fchip");
-        announce("Filters");
+        announce(T("Filters"));
         return true;
       case "cancel-filters": hideLayer(filtersLayer, 300, filterBtn); return true;
       case "reset-filters": draft = {}; syncChips(); return true;
@@ -881,14 +1037,13 @@
         journalList.scrollTop = 0;
         hideLayer(filtersLayer, 300, filterBtn);
         cascadeJournal(150);   // the new results cascade in as the sheet fades away
-        announce(journalList.querySelectorAll(".txn").length + " transactions");
+        announce(T("{n} transactions", { n: journalList.querySelectorAll(".txn").length }));
         return true;
       case "back-to-journal": backToJournal(); return true;
-      case "open-print": showLayer(printLayer, 150, ".print-option"); announce("Editing a duplicate"); return true;
+      case "open-print": showLayer(printLayer, 150, ".print-option"); announce(T("Editing a duplicate")); return true;
       case "close-print": hideLayer(printLayer, 150, printBtn); return true;
       case "open-copy":
-        copyTicket.querySelector("[data-ticket-copy]").textContent = el.getAttribute("data-copy");
-        copyTicket.setAttribute("aria-label", el.getAttribute("data-copy") === "merchant" ? "Merchant receipt" : "Customer receipt");
+        setCopy(el.getAttribute("data-copy"));
         // Figma 5991:12779 shows the ticket over the details alone; Back returns to the sheet.
         showLayer(copyTicket, 300, ".ticket__close");
         setTimeout(function () { if (!copyTicket.hidden) hideLayer(printLayer, 0); }, reducedMotion.matches ? 0 : 300);
@@ -1036,43 +1191,46 @@
     Object.keys(flags).forEach(function (k) { if (savedFlags && savedFlags[k] === true) flags[k] = true; });
   } catch (e) { /* storage blocked */ }
 
-  // "10 Nov 2026 17:00" (Figma: "16 jan 2025 16:00")
-  var periodFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  function stamp(d) { return periodFmt.format(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  // "10 Nov 2026 17:00", "10 nov. 2026 17:00" (Figma: "16 jan 2025 16:00")
+  function stamp(d) {
+    var day = new Intl.DateTimeFormat(window.I18N.locale(), { day: "numeric", month: "short", year: "numeric" });
+    return frFirst(day.format(d), d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
   function minus(cents) { return cents ? "-" + euros(cents) : euros(0); }     // never "-0,00 €"
   function cell(cents, neg) { return cents ? (neg ? "-" : "") + euros(cents) : "-"; }  // empty grid cells read "-"
   function signed(cents) { return cents < 0 ? "-" + euros(-cents) : euros(cents); }
   function tr(cls, label, amount) { return '<tr class="' + cls + '"><td>' + label + "</td><td>" + amount + "</td></tr>"; }
   function table(heading, body, total) {
-    return '<table class="ds-table"><thead><tr><th scope="col">' + heading + '</th><th scope="col">Amount</th></tr></thead>' +
-      body + "<tfoot>" + tr("", "Total", total) + "</tfoot></table>";
+    return '<table class="ds-table"><thead><tr><th scope="col">' + heading + '</th><th scope="col">' + T("Amount") + "</th></tr></thead>" +
+      body + "<tfoot>" + tr("", T("Total"), total) + "</tfoot></table>";
   }
 
   var dsDay = null;   // midnight of the day the business day on show opens on
 
   // Accepted debits, split by mode when "ECR & Quick mode" is on (Figma 2563:15083).
   function debitRows(t) {
-    var head = tr("ds-main", "Accepted debits (" + t.debitN + ")", euros(t.debits));
+    var head = tr("ds-main", T("Accepted debits ({n})", { n: t.debitN }), euros(t.debits));
     if (!flags["ecr-modes"]) {
       return head +
-        tr("ds-sub", "Debits (" + t.debitN + ")", euros(t.base)) +
-        tr("ds-sub", "Tips (" + t.tipN + ")", euros(t.tips));
+        tr("ds-sub", T("Debits ({n})", { n: t.debitN }), euros(t.base)) +
+        tr("ds-sub", T("Tips ({n})", { n: t.tipN }), euros(t.tips));
     }
     function mode(label, m) {
-      return tr("ds-sub", label + " (" + m.n + ")", euros(m.base + m.tips)) +
-        tr("ds-sub ds-sub--2", "Debits", euros(m.base)) +
-        tr("ds-sub ds-sub--2", "Tips (" + m.tipN + ")", euros(m.tips));
+      return tr("ds-sub", T(label) + " (" + m.n + ")", euros(m.base + m.tips)) +
+        tr("ds-sub ds-sub--2", T("Debits"), euros(m.base)) +
+        tr("ds-sub ds-sub--2", T("Tips ({n})", { n: m.tipN }), euros(m.tips));
     }
     return head + mode("ECR mode*", t.modes.ecr) + mode("Quick mode**", t.modes.quick);
   }
 
   function infoBlock(t) {
     var n = t.modes.quick.n;
-    var html = '<div class="ds-info"><h2 class="ds-info__head">More info</h2><div class="ds-info__body">' +
-      "<p>* Payments made with the cash machine connected<br>** Payments made on the terminal, without the cash machine</p>";
+    var html = '<div class="ds-info"><h2 class="ds-info__head">' + T("More info") + '</h2><div class="ds-info__body">' +
+      "<p>" + T("* Payments made with the cash machine connected") + "<br>" + T("** Payments made on the terminal, without the cash machine") + "</p>";
     if (n) {
-      html += "<p>" + n + (n === 1 ? " transaction was" : " transactions were") + " made without the cash machine.</p>" +
-        "<p>Add " + (n === 1 ? "it" : "them") + " to the cash machine by hand, otherwise its total won’t match the one on the terminal.</p>";
+      html += "<p>" + T(n === 1 ? "1 transaction was made without the cash machine." : "{n} transactions were made without the cash machine.", { n: n }) + "</p>" +
+        "<p>" + T(n === 1 ? "Add it to the cash machine by hand, otherwise its total won’t match the one on the terminal."
+          : "Add them to the cash machine by hand, otherwise its total won’t match the one on the terminal.") + "</p>";
     }
     return html + "</div></div>";
   }
@@ -1090,12 +1248,12 @@
     var open = !collapsedGroups[g.id];
     return '<section class="ds-group">' +
       '<button class="ds-group__head" type="button" data-action="toggle-ds-group" data-group="' + g.id + '" aria-expanded="' + open + '" aria-controls="dsGrid-' + g.id + '">' +
-        '<span class="ds-group__name">' + g.name + " (" + sum.n + ")</span><span>" + signed(sum.debits - sum.cancel - sum.credit) + "</span>" +
+        '<span class="ds-group__name">' + T(g.name) + " (" + sum.n + ")</span><span>" + signed(sum.debits - sum.cancel - sum.credit) + "</span>" +
         '<img src="assets/icon-down.svg" alt=""></button>' +
       '<table class="ds-grid" id="dsGrid-' + g.id + '"' + (open ? "" : " hidden") + ">" +
-        '<thead><tr><th scope="col">Type</th><th scope="col">Debits</th><th scope="col">Cancellations</th><th scope="col">Credits</th></tr></thead>' +
+        '<thead><tr><th scope="col">' + T("Type") + '</th><th scope="col">' + T("Debits") + '</th><th scope="col">' + T("Cancellations") + '</th><th scope="col">' + T("Credits") + "</th></tr></thead>" +
         "<tbody>" + rows.join("") + "</tbody>" +
-        '<tfoot><tr><th scope="row">Total</th><td>' + cell(sum.debits) + "</td><td>" + cell(sum.cancel, true) + "</td><td>" + cell(sum.credit, true) + "</td></tr></tfoot>" +
+        '<tfoot><tr><th scope="row">' + T("Total") + "</th><td>" + cell(sum.debits) + "</td><td>" + cell(sum.cancel, true) + "</td><td>" + cell(sum.credit, true) + "</td></tr></tfoot>" +
       "</table></section>";
   }
 
@@ -1105,10 +1263,10 @@
     dsView.querySelector("[data-ds-period]").textContent = stamp(w.start) + " → " + stamp(new Date(w.end - 60000));
     dsView.querySelector("[data-ds-total]").textContent = signed(t.total);
 
-    dsView.querySelector("[data-ds-panel='ops']").innerHTML = table("Type (transaction volume)",
+    dsView.querySelector("[data-ds-panel='ops']").innerHTML = table(T("Type (transaction volume)"),
       "<tbody>" + debitRows(t) + "</tbody>" +
-      "<tbody>" + tr("ds-main", "Accepted cancellations (" + t.cancelN + ")", minus(t.cancel)) + "</tbody>" +
-      "<tbody>" + tr("ds-main", "Accepted refunds (" + t.creditN + ")", minus(t.credit)) + "</tbody>",
+      "<tbody>" + tr("ds-main", T("Accepted cancellations ({n})", { n: t.cancelN }), minus(t.cancel)) + "</tbody>" +
+      "<tbody>" + tr("ds-main", T("Accepted refunds ({n})", { n: t.creditN }), minus(t.credit)) + "</tbody>",
       signed(t.total)) + (flags["ecr-modes"] ? infoBlock(t) : "");
 
     dsView.querySelector("[data-ds-panel='methods']").innerHTML =
@@ -1189,7 +1347,7 @@
     customSwitch.checked = dayHours.custom;
     timesBox.hidden = !dayHours.custom;
     dsSetView.querySelector("[data-time-value='start']").textContent = hhmm(dayHours.start);
-    dsSetView.querySelector("[data-time-value='end']").textContent = hhmm(dayHours.end) + (overnight(dayHours) ? " (next day)" : "");
+    dsSetView.querySelector("[data-time-value='end']").textContent = overnight(dayHours) ? T("{time} (next day)", { time: hhmm(dayHours.end) }) : hhmm(dayHours.end);
   }
 
   customSwitch.addEventListener("change", function () {
@@ -1199,8 +1357,8 @@
       timesBox.animate([{ opacity: 0, transform: "translateY(-16px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: EASE_OUT });
     }
     announce(dayHours.custom
-      ? "Custom hours on. " + hhmm(dayHours.start) + " to " + hhmm(dayHours.end)
-      : "Custom hours off. 00:00 to 23:59");
+      ? T("Custom hours on. {start} to {end}", { start: hhmm(dayHours.start), end: hhmm(dayHours.end) })
+      : T("Custom hours off. 00:00 to 23:59"));
   });
 
   /* ---- Time dialog ----
@@ -1217,7 +1375,7 @@
     var which = btn.getAttribute("data-which");
     timeOpener = btn;
     timeDraft = { which: which, h: Math.floor(dayHours[which] / 60), m: dayHours[which] % 60 };
-    var title = which === "start" ? "Start time" : "End time";
+    var title = T(which === "start" ? "Start time" : "End time");
     timeLayer.querySelector("[data-time-title]").textContent = title;
     renderField("h");
     renderField("m");
@@ -1259,7 +1417,7 @@
       commitField("m");
       dayHours[timeDraft.which] = timeDraft.h * 60 + timeDraft.m;
       renderHours();
-      announce((timeDraft.which === "start" ? "Start time " : "End time ") + hhmm(dayHours[timeDraft.which]));
+      announce(T(timeDraft.which === "start" ? "Start time" : "End time") + " " + hhmm(dayHours[timeDraft.which]));
     }
     hideLayer(timeLayer, 150, timeOpener);
   }
@@ -1355,38 +1513,49 @@
   };
 
   // Reports as in the Figma frames (11, 49, 9). "today" is 02/09/2026, the prototype's date.
-  function report(title, status, contract, ref, debits, credits, cancels, refused, ticket) {
-    return { title: title, status: status, contract: contract, ref: ref, debits: debits, credits: credits, cancels: cancels, refused: refused, ticket: ticket };
+  // The reference line ("File collection n° 56 - 01/09/2026 at 21:03:32") is built from the ticket.
+  function report(title, status, contract, debits, credits, cancels, refused, ticket) {
+    return { title: title, status: status, contract: contract, debits: debits, credits: credits, cancels: cancels, refused: refused, ticket: ticket };
+  }
+  function reportRef(r) {
+    var tk = r.ticket;
+    return tk.no === "created"
+      ? T("File collection created - {date} at {time}", { date: tk.date, time: tk.time })
+      : T("File collection n° {no} - {date} at {time}", { no: tk.no.replace("#", ""), date: tk.date, time: tk.time });
   }
   var COLL_DAYS = [
     { day: "01/09/2026", reports: [
-      report("Contact v4", "issued", "3445567", "File collection n° 56 - 01/09/2026 at 21:03:32", [5, "900,38"], [2, "20,23"], [0, "0,00"], 1,
+      report("Contact v4", "issued", "3445567", [5, "900,38"], [2, "20,23"], [0, "0,00"], 1,
         { app: "CB CONTACT", date: "01/09/2026", time: "21:03:32", no: "#56", file: "#000004" }),
-      report("Restaurant ticket - acct", "failed", "3190564", "File collection created - 01/09/2026 at 21:03:12", [7, "346,46"], [1, "5,04"], [0, "0,00"], 0,
+      report("Restaurant ticket - acct", "failed", "3190564", [7, "346,46"], [1, "5,04"], [0, "0,00"], 0,
         { app: "RESTAURANT TICKET", date: "01/09/2026", time: "21:03:12", no: "created", file: "#000002" }),
-      report("Contactless v4", "issued", "3127683", "File collection n° 45 - 01/09/2026 at 21:03:01", [12, "783,97"], [0, "0,00"], [1, "9,99"], 2,
+      report("Contactless v4", "issued", "3127683", [12, "783,97"], [0, "0,00"], [1, "9,99"], 2,
         { app: "CB CONTACT", date: "01/09/2026", time: "21:03:01", no: "#45", file: "#000003" })
     ] },
     { day: "31/08/2026", reports: [
-      report("Contact v4", "issued", "3445567", "File collection n° 125 - 31/08/2026 at 21:07:29", [5, "30,00"], [2, "4,00"], [0, "0,00"], 1,
+      report("Contact v4", "issued", "3445567", [5, "30,00"], [2, "4,00"], [0, "0,00"], 1,
         { app: "CB CONTACT", date: "31/08/2026", time: "21:07:29", no: "#125", file: "#000001" }),
-      report("Contactless v4", "issued", "3127683", "File collection n° 43 - 31/08/2026 at 10:23:02", [5, "548,25"], [0, "0,00"], [0, "0,00"], 3,
+      report("Contactless v4", "issued", "3127683", [5, "548,25"], [0, "0,00"], [0, "0,00"], 3,
         { app: "CB CONTACTLESS", date: "31/08/2026", time: "10:23:02", no: "#43", file: "#000002" })
     ] },
     { day: "30/08/2026", reports: [
-      report("Contactless v4", "issued", "7435567", "File collection n° 102 - 30/08/2026 at 20:59:01", [5, "1431,97"], [0, "0,00"], [0, "0,00"], 0,
+      report("Contactless v4", "issued", "7435567", [5, "1431,97"], [0, "0,00"], [0, "0,00"], 0,
         { app: "CB CONTACTLESS", date: "30/08/2026", time: "20:59:01", no: "#102", file: "#000001" })
     ] }
   ];
   // What "send" adds (Frame 9)
   var COLL_SENT = { day: "02/09/2026", reports: [
-    report("VISA", "issued", "7435567", "File collection n° 61 - 02/09/2026 at 16:25:57", [5, "900,38"], [2, "20,23"], [0, "0,00"], 1,
+    report("VISA", "issued", "7435567", [5, "900,38"], [2, "20,23"], [0, "0,00"], 1,
       { app: "VISA", date: "02/09/2026", time: "16:25:57", no: "#61", file: "#000006" }),
-    report("Contactless v4", "issued", "3127683", "File collection n° 54 - 02/09/2026 at 16:25:28", [12, "783,97"], [0, "0,00"], [1, "9,99"], 2,
+    report("Contactless v4", "issued", "3127683", [12, "783,97"], [0, "0,00"], [1, "9,99"], 2,
       { app: "CB CONTACTLESS", date: "02/09/2026", time: "16:25:28", no: "#54", file: "#000005" })
   ] };
   var collSent = false;
   var collTimers = [];
+  // "5 debits: 1 431,97 €": the count agrees with its noun, the amount gets its thousands space.
+  function collCount(pair, one, other) {
+    return window.I18N.tn(pair[0], one, other, { amount: fmt.format(parseFloat(pair[1].replace(",", "."))) });
+  }
   var collOpener = null;   // the button that opened the report ticket
   var collReport = null;
   var collCollapsed = {};
@@ -1404,18 +1573,19 @@
   function reportHtml(r, id) {
     return (
       '<article class="coll-item">' +
-      '<div class="coll-item__head"><h2 class="coll-item__title">' + r.title + "</h2>" +
-      '<span class="coll-chip coll-chip--' + r.status + '">' + r.status + "</span></div>" +
-      '<p class="coll-line">Contrat #' + r.contract + "</p>" +
-      '<p class="coll-line">' + r.ref + "</p>" +
-      '<p class="coll-desc">' + r.debits[0] + " debits: " + r.debits[1] + " €<br>" +
-        r.credits[0] + " credits: " + r.credits[1] + " €<br>" +
-        r.cancels[0] + " cancellations: " + r.cancels[1] + " €<br>" +
-        r.refused + " refused (TNA)</p>" +
+      '<div class="coll-item__head"><h2 class="coll-item__title">' + T(r.title) + "</h2>" +
+      '<span class="coll-chip coll-chip--' + r.status + '">' + T(r.status) + "</span></div>" +
+      '<p class="coll-line">' + T("Contrat #{n}", { n: r.contract }) + "</p>" +
+      '<p class="coll-line">' + reportRef(r) + "</p>" +
+      '<p class="coll-desc">' + collCount(r.debits, "{n} debit: {amount} €", "{n} debits: {amount} €") + "<br>" +
+        collCount(r.credits, "{n} credit: {amount} €", "{n} credits: {amount} €") + "<br>" +
+        collCount(r.cancels, "{n} cancellation: {amount} €", "{n} cancellations: {amount} €") + "<br>" +
+        // English says "1 refused" too; French agrees it: "1 refusée", "2 refusées".
+        (window.I18N.lang() === "fr" && r.refused < 2 ? T("{n} refused (TNA) one", { n: r.refused }) : T("{n} refused (TNA)", { n: r.refused })) + "</p>" +
       '<div class="coll-item__actions">' +
-      '<button class="coll-btn" type="button" data-action="open-mail" aria-label="' + r.title + ', email the report" aria-haspopup="dialog"><img src="assets/icon-email.svg" alt=""></button>' +
+      '<button class="coll-btn" type="button" data-action="open-mail" aria-label="' + T("{title}, email the report", { title: T(r.title) }) + '" aria-haspopup="dialog"><img src="assets/icon-email.svg" alt=""></button>' +
       // Print: press feedback only for now, no print flow yet.
-      '<button class="coll-btn" type="button" aria-label="' + r.title + ', print the report"><img src="assets/icon-printer.svg" alt=""></button>' +
+      '<button class="coll-btn" type="button" aria-label="' + T("{title}, print the report", { title: T(r.title) }) + '"><img src="assets/icon-printer.svg" alt=""></button>' +
       "</div></article>"
     );
   }
@@ -1458,7 +1628,7 @@
     collView.classList.remove("is-sending");
     collBarSpinner.classList.remove("is-on");
     collUpload.disabled = false;
-    collLoad(COLL_T.open, function () { announce(collAllDays().length + " days of file collection reports"); });
+    collLoad(COLL_T.open, function () { announce(T("{n} days of file collection reports", { n: collAllDays().length })); });
   }
 
   function leaveCollections() {
@@ -1496,7 +1666,7 @@
   function openSend() {
     if (collView.classList.contains("is-sending")) return;
     showOverDim(sendLayer, "[data-action='cancel-send']");
-    announce("Send file collections? This triggers sending on all your active contracts.");
+    announce(T("Send file collections? This triggers sending on all your active contracts."));
   }
 
   function confirmSend() {
@@ -1504,7 +1674,7 @@
     collView.classList.add("is-sending");
     collBarSpinner.classList.add("is-on");
     collUpload.disabled = true;
-    announce("Sending file collections");
+    announce(T("Sending file collections"));
     collLater(function () {
       collView.classList.remove("is-sending");
       collBarSpinner.classList.remove("is-on");
@@ -1512,7 +1682,7 @@
       collSent = true;
       collLoad(COLL_T.reload, function () {
         collUpload.focus({ preventScroll: true });
-        announce("File collections sent. Today's reports added.");
+        announce(T("File collections sent. Today's reports added."));
       });
     }, COLL_T.sending);
   }
@@ -1527,21 +1697,25 @@
     if (!r) return;
     collOpener = btn;
     collReport = r;
+    fillCticket(r);
+    showOverDim(cticket, ".cticket__close");
+    announce(T("File collection report, {title}", { title: T(r.title) }));
+  }
+
+  function fillCticket(r) {
     var t = r.ticket;
     cticketBody.innerHTML =
-      '<p class="cticket__title">File collection for<br>' + t.app + " application</p>" + GAP +
-      line("the " + t.date) + line("at " + t.time) + GAP +
+      '<p class="cticket__title">' + T("File collection for") + "<br>" + T("{app} application", { app: t.app }) + "</p>" + GAP +
+      line(T("the {date}", { date: t.date })) + line(T("at {time}", { time: t.time })) + GAP +
       line("payxpert france 69 lyon") + GAP +
       line("001696") + line("16808") + line("54003281000041") + line("2010") + GAP +
       line("7372") + line("10") + GAP +
       line("001") + GAP +
-      line(t.no === "created" ? "file collection created" : "file collection " + t.no) + line("file " + t.file) + GAP +
-      line("nb transactions in eur:") + GAP +
-      line("debits: " + r.debits[0]) + GAP +
-      line("credits: " + r.credits[0]) + GAP +
-      line("cancellations: " + r.cancels[0]);
-    showOverDim(cticket, ".cticket__close");
-    announce("File collection report, " + r.title);
+      line(t.no === "created" ? T("file collection created") : T("file collection {no}", { no: t.no })) + line(T("file {no}", { no: t.file })) + GAP +
+      line(T("nb transactions in eur:")) + GAP +
+      line(T("debits: {n}", { n: r.debits[0] })) + GAP +
+      line(T("credits: {n}", { n: r.credits[0] })) + GAP +
+      line(T("cancellations: {n}", { n: r.cancels[0] }));
   }
 
   // Back to the button that opened the ticket, or the upload button if its day was collapsed meanwhile.
@@ -1570,7 +1744,7 @@
   }
   var MAILS = [
     // OK: back to the list (Frame 47 → 11), closing the report ticket if the dialog came from it.
-    mailBox(mailLayer, function () { return "File collection’s reports"; }, closeCticket),
+    mailBox(mailLayer, function () { return T("File collection’s reports"); }, closeCticket),
     // OK: back to the receipt, which can still be printed. Heading: "Customer receipt" / "Merchant receipt".
     mailBox(receiptMailLayer, function () { return copyTicket.getAttribute("aria-label"); }, null)
   ];
@@ -1578,7 +1752,7 @@
 
   function setMailState(m, state) {
     m.dialog.setAttribute("data-mail-state", state);
-    m.titleEl.textContent = state === "enter" ? "Please enter your email" : m.title();
+    m.titleEl.textContent = state === "enter" ? T("Please enter your email") : m.title();
   }
 
   function openMail(btn) {
@@ -1589,7 +1763,7 @@
     m.input.value = "";
     m.input._typed = false;
     showOverDim(m.layer, "[data-mail-input]");
-    announce("Please enter your email");
+    announce(T("Please enter your email"));
   }
 
   // Figma types "example@email.com" in when the field is tapped (Frame 44, 0.8 s).
@@ -1606,7 +1780,7 @@
   function validateMail(m) {
     if (!m.input.value.trim()) { m.input.focus(); typeExampleMail(m); return; }
     setMailState(m, "sending");
-    announce("Electronic ticket sending in progress");
+    announce(T("Electronic ticket sending in progress"));
     if (m.layer.contains(document.activeElement)) document.activeElement.blur();
     mailLater(function () {
       setMailState(m, "sent");
@@ -1691,7 +1865,7 @@
   };
   var PL_VALID_DAYS = 15;
   var PL_MAX_ATTEMPTS = 2;
-  var plDayFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  function plDay(d) { return dayLabel(d); }
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
@@ -1742,23 +1916,23 @@
       '<span class="txn__time"><span>' + clock(l.created) + "</span></span>" +
       '<span class="txn__sep"></span>' +
       '<span class="txn__info"><span class="txn__pan">#' + esc(l.order) + "</span>" +
-      '<span class="txn__status"><img src="' + st.icon + '" alt="" width="32" height="32">' + st.label + "</span></span>" +
+      '<span class="txn__status"><img src="' + st.icon + '" alt="" width="32" height="32">' + T(st.label) + "</span></span>" +
       '<span class="txn__amount">' + euros(l.cents) + "</span>" +
       '<img src="assets/icon-next.svg" alt="" width="32" height="32">';
     return pending
       ? '<div class="txn txn--pl txn--static is-pending">' + inner + "</div>"
       : '<button class="txn txn--pl" type="button" data-action="pl-open" data-id="' + l.id + '"' +
-        ' aria-label="' + clock(l.created) + ", order " + esc(l.order) + ", " + st.label + ", " + euros(l.cents) + '">' + inner + "</button>";
+        ' aria-label="' + T("{time}, order {order}, {status}, {amount}", { time: clock(l.created), order: esc(l.order), status: T(st.label), amount: euros(l.cents) }) + '">' + inner + "</button>";
   }
 
   function renderPaylinks() {
     var q = plSearch.value.trim().toLowerCase();
     var shown = paylinks.filter(function (l) { return !q || l.email.toLowerCase().indexOf(q) !== -1; });
     if (!shown.length) {
-      plList.innerHTML = '<p class="journal-empty">No payment links for this email.</p>';
+      plList.innerHTML = '<p class="journal-empty">' + T("No payment links for this email.") + "</p>";
       return;
     }
-    plList.innerHTML = groupByDay(shown, function (l) { return plDayFmt.format(l.created); }).map(function (g) {
+    plList.innerHTML = groupByDay(shown, function (l) { return plDay(l.created); }).map(function (g) {
       var open = !plCollapsed[g.day];
       return (
         '<div class="day-group">' +
@@ -1824,8 +1998,9 @@
     }
     return '<div class="pl-field" data-field="' + f.name + '">' +
       '<div class="pl-field__box">' + control + "</div>" +
-      '<label class="pl-field__label" id="' + id + '-label" for="' + id + '">' + f.label + (f.required ? " *" : "") + "</label>" +
-      '<p class="pl-field__msg" id="' + id + '-msg">' + (f.hint || "") + "</p>" +
+      // The label is its own text node, so i18n.js can translate it apart from the " *".
+      '<label class="pl-field__label" id="' + id + '-label" for="' + id + '"><span>' + f.label + "</span>" + (f.required ? " *" : "") + "</label>" +
+      '<p class="pl-field__msg" id="' + id + '-msg">' + (f.hint ? T(f.hint) : "") + "</p>" +
       "</div>";
   }
 
@@ -1840,9 +2015,10 @@
     var f = plFieldDefs[name];
     var input = plInput(name);
     var field = input.closest(".pl-field");
+    field._error = msg;   // in English, so relocalize() can show it again in the other language
     field.classList.toggle("is-invalid", !!msg);
     if (msg) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
-    field.querySelector(".pl-field__msg").textContent = msg || f.hint || "";
+    field.querySelector(".pl-field__msg").textContent = T(msg || f.hint || "");
   }
 
   /* ---- Communication language: a bottom sheet with a scrolling list ----
@@ -1885,7 +2061,7 @@
     plLangList.scrollTop = picked.offsetTop - (plLangList.clientHeight - picked.offsetHeight) / 2;
     plLangEdges();
     picked.focus({ preventScroll: true });
-    announce("Communication language. " + plLangRows.length + " languages");
+    announce(T("Communication language. {n} languages", { n: plLangRows.length }));
   }
 
   function plCloseLang() { hideLayer(plLangLayer, 300, plLangBtn); }
@@ -1895,7 +2071,7 @@
     plLangRows.forEach(function (r) { r.setAttribute("aria-checked", String(r === row)); });
     if (plLangBtn.closest(".pl-field").classList.contains("is-invalid")) plSetError("lang", plCheck("lang"));
     plCloseLang();
-    announce("Communication language: " + PL_LANGS[plLangBtn.value]);
+    announce(T("Communication language: {lang}", { lang: PL_LANGS[plLangBtn.value] }));
   }
 
   // Up / Down / Home / End move through the languages; Enter or Space picks one.
@@ -1953,7 +2129,7 @@
       first.focus({ preventScroll: true });
       first.closest(".pl-field").scrollIntoView({ block: "nearest" });
       var n = form.querySelectorAll(".pl-field.is-invalid").length;
-      announce((n === 1 ? "1 field needs" : n + " fields need") + " attention. " + plFieldDefs[first.name].label + ": " + firstMsg);
+      announce(T(n === 1 ? "1 field needs attention." : "{n} fields need attention.", { n: n }) + " " + T(plFieldDefs[first.name].label) + ": " + T(firstMsg));
     }
     return first;
   }
@@ -1989,7 +2165,7 @@
     });
     plConfirm.querySelector("[data-pl-confirm-order]").textContent = "#" + order;
     showLayer(plConfirm, PL_DIALOG_IN, "[data-action='pl-confirm-ok']");
-    announce("Confirmation. The payment link for order #" + order + " has been sent to the client.");
+    announce(T("Confirmation. The payment link for order {order} has been sent to the client.", { order: "#" + order }));
   });
 
   // OK slides the form (with the dialog on it) away to the right, uncovering the list.
@@ -2013,27 +2189,27 @@
     var st = PL_STATUS[l.status];
     var c = l.client;
     var place = [c.city && c.postal ? c.city + ", " + c.postal : c.city || c.postal, c.country].filter(Boolean);
-    var who = [c.first + " " + c.last, c.address].concat(place).filter(Boolean).join("\n") + (c.phone ? "\n\nPhone: " + c.phone : "");
+    var who = [c.first + " " + c.last, c.address].concat(place).filter(Boolean).join("\n") + (c.phone ? "\n\n" + T("Phone: {phone}", { phone: c.phone }) : "");
     var expires = new Date(l.created.getTime() + PL_VALID_DAYS * 86400000);
     var n = l.attempts.length;
     plDetails.innerHTML =
-      '<div class="details__row details__row--status"><p class="details__label">Status</p>' +
-      '<p class="details__value details__status"><img src="' + st.icon + '" alt="" width="32" height="32"><span>' + st.label + "</span></p></div>" +
-      plRow("Amount", euros(l.cents)) +
-      plRow("Creation date", longStamp(l.created)) +
-      plRow("Order ID", "#" + esc(l.order), { strong: true }) +
-      plRow("Email of the client", esc(l.email)) +
-      plRow("Client’s information", esc(who), { tall: true }) +
-      plRow("Email of the merchant", l.merchant ? esc(l.merchant) : "Not set") +
-      plRow("Expiration date", longStamp(expires)) +
-      plRow("Communication language", PL_LANGS[l.lang]) +
-      '<div class="details__row details__row--url"><div><p class="details__label">URL for payment</p><p class="details__value">' + l.url + "</p></div>" +
-      '<button class="pl-qr-btn" type="button" data-action="pl-qr" aria-label="Show the payment URL as a QR code" aria-haspopup="dialog"><img src="assets/icon-qr-link.svg" alt=""></button></div>' +
-      plRow("Maximum accepted attempts", String(PL_MAX_ATTEMPTS)) +
+      '<div class="details__row details__row--status"><p class="details__label">' + T("Status") + "</p>" +
+      '<p class="details__value details__status"><img src="' + st.icon + '" alt="" width="32" height="32"><span>' + T(st.label) + "</span></p></div>" +
+      plRow(T("Amount"), euros(l.cents)) +
+      plRow(T("Creation date"), longStamp(l.created)) +
+      plRow(T("Order ID"), "#" + esc(l.order), { strong: true }) +
+      plRow(T("Email of the client"), esc(l.email)) +
+      plRow(T("Client’s information"), esc(who), { tall: true }) +
+      plRow(T("Email of the merchant"), l.merchant ? esc(l.merchant) : T("Not set")) +
+      plRow(T("Expiration date"), longStamp(expires)) +
+      plRow(T("Communication language"), PL_LANGS[l.lang]) +
+      '<div class="details__row details__row--url"><div><p class="details__label">' + T("URL for payment") + '</p><p class="details__value">' + l.url + "</p></div>" +
+      '<button class="pl-qr-btn" type="button" data-action="pl-qr" aria-label="' + T("Show the payment URL as a QR code") + '" aria-haspopup="dialog"><img src="assets/icon-qr-link.svg" alt=""></button></div>' +
+      plRow(T("Maximum accepted attempts"), String(PL_MAX_ATTEMPTS)) +
       '<button class="day" type="button" data-action="pl-toggle-attempts" aria-expanded="' + plAttemptsOpen + '" aria-controls="plAttempts">' +
-      '<span class="day__label">Payment attempts</span><span class="day__count">' + n + '</span><img src="assets/icon-down.svg" alt=""></button>' +
+      '<span class="day__label">' + T("Payment attempts") + '</span><span class="day__count">' + n + '</span><img src="assets/icon-down.svg" alt=""></button>' +
       '<div class="day-rows" id="plAttempts"' + (plAttemptsOpen ? "" : " hidden") + ">" +
-      (n ? l.attempts.map(function (a) { return rowHtml({ time: clock(a.at), status: a.ok ? "accepted" : "declined", cents: l.cents }, true); }).join("") : '<p class="journal-empty">No payment attempts yet.</p>') +
+      (n ? l.attempts.map(function (a) { return rowHtml({ time: clock(a.at), status: a.ok ? "accepted" : "declined", cents: l.cents }, true); }).join("") : '<p class="journal-empty">' + T("No payment attempts yet.") + "</p>") +
       "</div>";
   }
 
@@ -2078,7 +2254,7 @@
       case "pl-qr":
         plQrOpener = el;
         showLayer(plQr, PL_DIALOG_IN, ".cdialog__btn");
-        announce("Scan the QR code");
+        announce(T("Scan the QR code"));
         return true;
       case "pl-qr-close": plCloseQr(); return true;
       case "pl-confirm-ok": plConfirmOk(); return true;
@@ -2241,9 +2417,32 @@
    * Start                                                               *
    * ------------------------------------------------------------------ */
 
+  /* ---- Language (stage menu › Language) ----
+     i18n.js translates the screens built once (HTML and templates); this re-renders the
+     parts written as the prototype runs, so the screen on show switches in place. */
+  function relocalize() {
+    renderBadge();
+    renderPills();
+    renderJournal();
+    if (detailTxn) fillDetails(detailTxn);
+    setCopy(copyTicket.getAttribute("data-copy") || "customer");
+    if (dsDay) renderSummary();
+    renderHours();
+    if (timeDraft) timeLayer.querySelector("[data-time-title]").textContent = T(timeDraft.which === "start" ? "Start time" : "End time");
+    if (collDays.children.length) renderCollections();
+    if (collReport) fillCticket(collReport);
+    MAILS.forEach(function (m) { setMailState(m, m.dialog.getAttribute("data-mail-state")); });
+    renderPaylinks();
+    if (plShown) renderPlDetails(plShown);
+    Object.keys(plFieldDefs).forEach(function (name) { plSetError(name, plInput(name).closest(".pl-field")._error); });
+  }
+  window.I18N.translate(screen);
+  window.I18N.onChange(relocalize);
+
   renderAmount();
   renderBadge();
   renderPills();
+  setCopy("customer");
   applyFlagItems();
   setMethod("card");
   views["details"].setAttribute("data-method", "card");
