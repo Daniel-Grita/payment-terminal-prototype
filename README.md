@@ -65,12 +65,20 @@ An Alipay sale always ends on the new screens, even with the Old interface (it h
 | # | Screen | Moves on |
 |---|---|---|
 | H1 | Menu | ☰ dims the screen, the menu slides in · an entry opens its screen · tap outside closes |
-| H2 | Transaction's history | **Filters** icon opens the filters sheet · a row opens H3 · a day header collapses its rows · drag or scroll the list |
+| H2 | Transaction's history | **Today / 7 last days / 30 last days / Current month** pick the period (the line under them shows it, with the total) · **Filters** icon opens the filters sheet · a row opens H3 · a day header collapses its rows · drag or scroll the list |
 | H2 | Filters (sheet) | pick one chip per group (ALL clears it) · **Apply filters** filters the list and shows the count on the icon · **Cancel** · **Reset** |
 | H3 | Transaction's details | **←** back to H2 · **share** icon opens "Editing a duplicate" |
 | H3 | Editing a duplicate (sheet) | **Customer copy** or **Merchant copy** opens the receipt · **Close** returns to the sheet |
 
-Sales approved in the payment flow are added under today's date, with their amount and time.
+The list is sample activity generated back from today each time the page opens: 45 days of
+card payments (4 to 12 a day, fewer on Sundays, 08:30–21:30; today's all before now) with
+varied amounts, card numbers and schemes (mostly CB, some Mastercard and Visa), a few
+credits (refunds) and cancellations, and about one in eight declined. Each day is drawn from
+a generator seeded with its date, so a past day reads the same on every reload. Days before
+today count as collected; today's don't yet. Totals add accepted transactions only, credits
+and cancellations taking money back. Every filter group works except **Search by** and
+**Merchant account** (one account). Sales approved in the payment flow are added under
+today, with their amount and time.
 
 ### Daily summary and business-day hours
 
@@ -128,6 +136,10 @@ The ☰ in the window's top-left corner, outside the terminal, opens the stage s
   one. Old only changes the end of a payment: after Authorization it shows the old
   "Paiement sans contact accepte" screen, then "Ticket commerçant ?" (the eye opens the
   merchant receipt, **Fermer** starts a new sale). It applies from the next approval.
+- **Language** switches the terminal's screens between **English** and **Français**
+  (`i18n.js`). It applies at once, on the screen on show. The Old interface is French in
+  both. The Approved banner's images say "APPROVED", so in French the banner is drawn in
+  live text with the same colours and the same sweep-in.
 - **Background** has eight presets, including green and blue screen for keying, plus a
   custom colour picker or hex field.
 - **Drop shadow** turns the terminal's shadow on or off.
@@ -142,7 +154,8 @@ it back. Esc or a click outside closes the panel.
 |---|---|
 | `index.html` | Markup for every screen, the menu and the stage menu |
 | `app.js` | Navigation, timers and the logic of each flow; the payment screens are rendered from one template |
-| `stage-menu.js` | Stage menu: interface, background and shadow, outside the terminal |
+| `stage-menu.js` | Stage menu: interface, language, background and shadow, outside the terminal |
+| `i18n.js` | English → French dictionary; translates the screens in place and gives `app.js` its `T()` |
 | `styles.css` | Layout at the design's native 720 × 1600, scaled to fit the window |
 | `tokens.css` | Colour, type, radius, shadow and motion values read from Figma |
 | `assets/` | Icons, artwork and animations exported from Figma |
@@ -155,4 +168,4 @@ it back. Esc or a click outside closes the panel.
 - Tickets are set in Monaco in Figma (macOS only); elsewhere they fall back to Fira Mono.
 - Animations are animated WebPs made from the designer's files: `assets/loader.webp` (Please wait, Card read, Authorization; lossless, from an MP4) and `assets/present-card.webp` (Present card; the tap-to-pay GIF, lossy, flattened on the white panel) loop; `assets/approved-banner.webp` (lossless, from an MP4) plays once each time Approved appears. With reduced motion on, a still frame shows instead.
 - Keyboard: Tab moves through the controls and stays inside an open menu, sheet, dialog or ticket; Esc closes it. On Present card, focus lands on a hidden "Tap card" button, so Enter taps the card.
-- Shown but not wired: the ⇄ icon and DEBIT / WITH TIPS chips on the keypad, the history's date-range chips and chart button, the daily summary's share icon, the settings other than Daily summary, and Support and About in the menu. Not covered: declined payments, tips and PIN entry.
+- Shown but not wired: the ⇄ icon and DEBIT / WITH TIPS chips on the keypad, the history's "custom" period chip and chart button, the daily summary's share icon, the settings other than Daily summary, and Support and About in the menu. Not covered: declined payments, tips and PIN entry.

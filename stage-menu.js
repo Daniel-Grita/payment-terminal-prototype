@@ -1,7 +1,8 @@
 /*
  * Stage menu — prototype chrome for screen recording, not part of the terminal design.
  * A ☰ button in the window's top-left corner opens a small panel: which software interface
- * the terminal shows (new or old), upcoming features to switch on (wired in app.js), the page
+ * the terminal shows (new or old), the language of its screens (English or French, i18n.js),
+ * upcoming features to switch on (wired in app.js), the page
  * background behind the terminal, and the terminal's drop shadow. Choices are remembered in
  * this browser.
  *
@@ -89,6 +90,21 @@
   var savedUi = null;
   try { savedUi = localStorage.getItem(UI_KEY); } catch (e) { /* storage blocked */ }
   setUi(savedUi === "old" ? "old" : "new");
+
+  /* ---------- Language of the terminal screens ---------- */
+  // i18n.js keeps the choice and translates the screens; app.js re-renders what it builds.
+
+  var langRadios = panel.querySelectorAll('input[name="stage-lang"]');
+
+  function showLang(lang) {
+    for (var i = 0; i < langRadios.length; i++) langRadios[i].checked = langRadios[i].value === lang;
+  }
+
+  panel.addEventListener("change", function (e) {
+    if (e.target.name === "stage-lang") window.I18N.setLang(e.target.value);
+  });
+
+  showLang(window.I18N.lang());
 
   /* ---------- Terminal drop shadow ---------- */
 

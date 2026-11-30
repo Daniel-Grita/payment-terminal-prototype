@@ -29,6 +29,13 @@
         </div>
       </fieldset>
       <fieldset class="stage-menu__group">
+        <legend class="stage-menu__title">Language</legend>
+        <div class="segmented">
+          <label class="segmented__option"><input type="radio" name="stage-lang" value="en"><span>English</span></label>
+          <label class="segmented__option"><input type="radio" name="stage-lang" value="fr"><span lang="fr">Français</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="stage-menu__group">
         <legend class="stage-menu__title">Upcoming features</legend>
         <label class="stage-menu__switch">
           <span>ECR &amp; Quick mode</span>
@@ -149,20 +156,22 @@
 
             <div class="app-panel"></div>
 
-            <!-- Date range chips: scroll sideways, shown as designed (not wired in Figma) -->
-            <div class="date-chips hscroll" aria-hidden="true">
-              <span class="date-chip date-chip--selected">today</span>
-              <span class="date-chip">7 last days</span>
-              <span class="date-chip">30 last days</span>
-              <span class="date-chip">current month</span>
-              <span class="date-chip">custom</span>
+            <!-- Period: scrolls sideways; picking one filters the list (app.js PERIODS).
+                 "custom" is shown as designed but not wired (no date picker yet). -->
+            <div class="date-chips hscroll" role="group" aria-label="Period">
+              <button class="date-chip" type="button" data-action="pick-period" data-period="today" aria-pressed="true">today</button>
+              <button class="date-chip" type="button" data-action="pick-period" data-period="7d" aria-pressed="false">7 last days</button>
+              <button class="date-chip" type="button" data-action="pick-period" data-period="30d" aria-pressed="false">30 last days</button>
+              <button class="date-chip" type="button" data-action="pick-period" data-period="month" aria-pressed="false">current month</button>
+              <span class="date-chip" aria-hidden="true">custom</span>
             </div>
 
             <div class="summary">
-              <p class="summary__line">16 jan 2025 16:00 → 18 jan 2025 08:00</p>
+              <!-- The period on show and the total of its accepted transactions (app.js renderJournal) -->
+              <p class="summary__line" data-journal-period></p>
               <!-- The applied filters, one pill each, in the sheet's group order; "all" when none -->
               <div class="summary__chips hscroll" data-filter-pills aria-label="Applied filters"></div>
-              <p class="summary__line" lang="fr">TOTAL DES TRANSACTIONS: 1600,50 €</p>
+              <p class="summary__line" data-journal-total></p>
             </div>
             <span class="icon-btn summary__chart" aria-hidden="true"><img src="assets/icon-chart.svg" alt=""></span>
 
@@ -241,14 +250,14 @@
 
             <div class="app-panel details">
               <div class="details__card">
-                <p class="details__pan"><span data-method-only="card">∗∗∗∗ 6666</span><img src="assets/cb-small.svg" alt="CB" width="52" height="36" data-method-only="card"><img class="details__alipay" src="assets/alipay-logo@2x.png" alt="Alipay+" width="124" height="36" data-method-only="alipay"></p>
+                <p class="details__pan"><span data-method-only="card" data-detail="pan">∗∗∗∗ 6666</span><img src="assets/cb-small.svg" alt="CB" width="52" height="36" data-method-only="card" data-detail="scheme"><img class="details__alipay" src="assets/alipay-logo@2x.png" alt="Alipay+" width="124" height="36" data-method-only="alipay"></p>
                 <p class="details__value"><span data-detail="amount">15,00</span> €</p>
               </div>
               <div class="details__row"><p class="details__label">Operation date</p><p class="details__value" data-detail="date">10/11/2025 at 17:12:04</p></div>
               <div class="details__row details__row--status"><p class="details__label">Status</p><p class="details__value details__status"><img data-detail="status-icon" src="assets/status-accepted.svg" alt="" width="32" height="32"><span data-detail="status">Debit accepted</span></p></div>
               <div class="details__row"><p class="details__label">Authorization number</p><p class="details__value">Bank authorization not requested</p></div>
-              <div class="details__row"><p class="details__label">File collection date</p><p class="details__value">14/11/2025 at 11:53:22</p></div>
-              <div class="details__row"><p class="details__label">Reference of the file collection</p><p class="details__value">583924</p></div>
+              <div class="details__row"><p class="details__label">File collection date</p><p class="details__value" data-detail="coll-date">14/11/2025 at 11:53:22</p></div>
+              <div class="details__row"><p class="details__label">Reference of the file collection</p><p class="details__value" data-detail="coll-ref">583924</p></div>
               <div class="details__row"><p class="details__label">Merchant account</p><p class="details__value">CB Contact - Elitt - Contrat Payxpert</p></div>
               <div class="details__row"><p class="details__label">POS</p><p class="details__value">PA12P58T0059</p></div>
               <div class="details__row"><p class="details__label">PayXpert ID</p><p class="details__value">b4985jfd-sj56-345p-sd34-2057295083f55</p></div>
@@ -640,6 +649,7 @@
     <p class="sr-only" id="announcer" aria-live="polite"></p>
   </main>
 
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="stage-menu.js"></script>
 </body>

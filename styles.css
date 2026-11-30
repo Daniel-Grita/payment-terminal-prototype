@@ -417,6 +417,39 @@ img { display: block; }
    it and scaled to Figma's banner box (710 × 84 at the top of the panel). */
 .banner { position: absolute; left: 0; top: 0; width: 710px; height: 84px; }
 .banner img { display: block; width: 710px; height: 84px; }
+
+/* The same banner in live text (app.js liveBanner), for French: the images say "APPROVED".
+   Colours sampled from the still image. On Approved it plays in like the image: the green
+   bar sweeps in from the left, then the text and the tick. */
+.banner--live { display: none; overflow: hidden; border-radius: 6px; }
+html[lang="fr"] .banner:not(.banner--live) { display: none; }
+html[lang="fr"] .banner--live { display: block; }
+.banner__bar {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, #bcdf83 0%, #c6e49b 20%, #d4e8b9 45%, #e5eed8 70%, #f2f2f2 90%);
+}
+.banner__text {
+  position: absolute; left: 0; right: 30px; top: 0; bottom: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-transform: uppercase; color: #4a5739; font-size: 32px; line-height: 36px; letter-spacing: 0.03em;
+}
+.banner__l2 { font-weight: 600; color: #44503a; }
+.banner__tick { position: absolute; right: 14px; top: 10px; width: 64px; height: 64px; }
+.banner__tick circle { fill: #bcdf7e; }
+.banner__tick path { fill: none; stroke: #3c4a2e; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.view--approved.is-active .banner__bar { animation: banner-sweep 600ms var(--ease-out) both; }
+.view--approved.is-active .banner__text { animation: banner-fade 400ms var(--ease-out) 300ms both; }
+.view--approved.is-active .banner__tick { animation: banner-tick 400ms var(--ease-out) 500ms both; }
+@keyframes banner-sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes banner-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes banner-tick { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .view--approved.is-active .banner__bar,
+  .view--approved.is-active .banner__text,
+  .view--approved.is-active .banner__tick { animation: none; }
+}
+/* French runs longer: the print label gets the width it needs, on the same centre. */
+html[lang="fr"] .receipt-label--print { left: 155px; width: 400px; }
 /* Cropped to the CB mark itself (the Figma image carried a light-grey #FCFCFF backdrop);
    same position as the mark inside Figma's 527 × 316 image at panel (91, 323). */
 .cb-logo { position: absolute; left: 255px; top: 382.5px; width: 199px; height: 137px; }
@@ -711,7 +744,14 @@ button.appbar__icon:focus-visible { outline: 4px solid var(--c-black); outline-o
   font-size: var(--fs-label); line-height: 34px;
   text-transform: uppercase; color: var(--c-black); white-space: nowrap;
 }
-.date-chip--selected { background: var(--c-gray-100); font-weight: 800; color: var(--c-status-muted); }
+.date-chip--selected, .date-chip[aria-pressed="true"] { background: var(--c-gray-100); font-weight: 800; color: var(--c-status-muted); }
+/* The periods are buttons (they filter the list); "custom" is shown as designed, not wired. */
+button.date-chip {
+  appearance: none; border: 0; margin: 0; font-family: inherit;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+button.date-chip:active { background: var(--c-gray-200); }
+button.date-chip:focus-visible { outline: 4px solid var(--c-black); outline-offset: -4px; }
 .date-chips::after { content: ""; flex: none; width: 1px; }   /* keeps the right padding when scrolled */
 
 .summary {
@@ -719,6 +759,7 @@ button.appbar__icon:focus-visible { outline: 4px solid var(--c-black); outline-o
   display: flex; flex-direction: column; gap: 15px;
 }
 .summary__line { margin: 0; font-size: 24px; line-height: 29px; color: var(--c-black); }
+[data-journal-total] { text-transform: uppercase; }   /* as designed: "TOTAL DES TRANSACTIONS: …" */
 .summary__chips { display: flex; gap: 10px; }
 .summary__chips span {
   flex: none; display: flex; align-items: center; max-width: 280px;
@@ -1236,6 +1277,7 @@ button.set-row:focus-visible { outline: 4px solid var(--c-black); outline-offset
 .cdialog__head { display: flex; align-items: center; justify-content: space-between; }
 .cdialog .cdialog__title { margin: 0; font-size: 30px; line-height: 28px; font-weight: 800; }
 .cdialog .cdialog__text { margin: 0; font-size: 26px; line-height: 31px; }
+[data-pl-confirm-order] { white-space: nowrap; }   /* an order ID never breaks at its hyphen */
 .coll-spinner--dialog { width: 43px; height: 43px; margin: -8px 0; }
 .cdialog:not([data-mail-state="sending"]) .coll-spinner--dialog { display: none; }
 .cdialog__actions { display: flex; justify-content: flex-end; gap: 35px; }
