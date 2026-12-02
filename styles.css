@@ -171,6 +171,16 @@ img { display: block; }
   border-radius: 66px;
   background: #010101;
 }
+/* Stage menu › Screen only: the terminal body goes, the 720 × 1600 screen stands alone
+   at its native proportions (no squeeze into the photo's display), with square corners.
+   app.js re-fits the window to the new size. The shadow moves to the screen. */
+.screen-only .device { width: var(--screen-w); height: var(--screen-h); }
+.screen-only .device__body,
+.screen-only .device__display,
+.screen-only .device__notch { display: none; }
+.screen-only .screen { left: 0; top: 0; transform: none; clip-path: none; }
+.screen-only:not(.no-device-shadow) .device { filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.28)); }
+
 /* Camera notch, cut from the same image and laid over the screen, as on the device. */
 /* Starts 6 px up inside the black bezel so the notch joins the bezel with no gap;
    otherwise the screen's anti-aliased top row shows as a grey line above the notch. */

@@ -2,9 +2,9 @@
  * Stage menu — prototype chrome for screen recording, not part of the terminal design.
  * A ☰ button in the window's top-left corner opens a small panel: which software interface
  * the terminal shows (new or old), the language of its screens (English or French, i18n.js),
- * upcoming features to switch on (wired in app.js), the page
- * background behind the terminal, and the terminal's drop shadow. Choices are remembered in
- * this browser.
+ * upcoming features to switch on (wired in app.js), the page background behind the
+ * terminal, whether the terminal body shows or the screen stands alone, and the drop
+ * shadow. Choices are remembered in this browser.
  *
  * So it stays out of recordings, the button fades away after a few seconds and comes back
  * when the pointer moves into the top-left corner or the button gets keyboard focus.
@@ -16,6 +16,7 @@
   var STORE_KEY = "payment-terminal:stage-bg";
   var SHADOW_KEY = "payment-terminal:device-shadow";
   var UI_KEY = "payment-terminal:ui";
+  var SCREEN_ONLY_KEY = "payment-terminal:screen-only";
   var CORNER = 160;          // px from the top-left corner that wakes the button
   var FIRST_HIDE = 3000;     // ms the button stays visible after the page opens
 
@@ -105,6 +106,24 @@
   });
 
   showLang(window.I18N.lang());
+
+  /* ---------- Screen only (no terminal body) ---------- */
+  // styles.css resizes #device to the bare screen; a resize event makes app.js re-fit it.
+
+  var screenOnly = panel.querySelector('input[name="screen-only"]');
+
+  function setScreenOnly(on) {
+    screenOnly.checked = on;
+    document.body.classList.toggle("screen-only", on);
+    window.dispatchEvent(new Event("resize"));
+    try { localStorage.setItem(SCREEN_ONLY_KEY, on ? "on" : "off"); } catch (e) { /* not remembered */ }
+  }
+
+  screenOnly.addEventListener("change", function () { setScreenOnly(screenOnly.checked); });
+
+  var savedScreenOnly = null;
+  try { savedScreenOnly = localStorage.getItem(SCREEN_ONLY_KEY); } catch (e) { /* storage blocked */ }
+  setScreenOnly(savedScreenOnly === "on");
 
   /* ---------- Terminal drop shadow ---------- */
 
