@@ -142,7 +142,9 @@ The ☰ in the window's top-left corner, outside the terminal, opens the stage s
   live text with the same colours and the same sweep-in.
 - **Background** has eight presets, including green and blue screen for keying, plus a
   custom colour picker or hex field.
-- **Drop shadow** turns the terminal's shadow on or off.
+- **Screen only** hides the terminal body: the screen stands alone at its native
+  720 × 1600 proportions, with square corners, sized to fit the window.
+- **Drop shadow** turns the terminal's shadow (or the bare screen's) on or off.
 
 Choices are remembered in this browser. The button fades out 3 s after the page opens so it
 stays out of recordings; move the pointer into the top-left corner, or Tab to it, to bring
@@ -154,7 +156,7 @@ it back. Esc or a click outside closes the panel.
 |---|---|
 | `index.html` | Markup for every screen, the menu and the stage menu |
 | `app.js` | Navigation, timers and the logic of each flow; the payment screens are rendered from one template |
-| `stage-menu.js` | Stage menu: interface, language, background and shadow, outside the terminal |
+| `stage-menu.js` | Stage menu: interface, language, background, screen only and shadow, outside the terminal |
 | `i18n.js` | English → French dictionary; translates the screens in place and gives `app.js` its `T()` |
 | `styles.css` | Layout at the design's native 720 × 1600, scaled to fit the window |
 | `tokens.css` | Colour, type, radius, shadow and motion values read from Figma |
