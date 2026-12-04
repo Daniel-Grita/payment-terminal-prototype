@@ -143,10 +143,17 @@ img { display: block; }
 .device__body {
   position: absolute; inset: 0;
   width: 796px; height: 2000px;
-  filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.28));
   user-select: none; -webkit-user-drag: none;
 }
-.no-device-shadow .device__body { filter: none; }   /* stage menu › Drop shadow off */
+/* The terminal's drop shadow: a box-shadow on a box tucked just inside the photo's outline.
+   (A drop-shadow filter on the photo is re-blurred whenever that area repaints, which cost
+   frames in the screen's animations.) */
+.device::before {
+  content: ""; position: absolute; inset: 8px 6px 6px;
+  border-radius: 110px 110px 80px 80px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.28);
+}
+.no-device-shadow .device::before { box-shadow: none; }   /* stage menu › Drop shadow off */
 .screen {
   position: absolute; left: 47px; top: 362px;
   width: var(--screen-w);
@@ -179,7 +186,7 @@ img { display: block; }
 .screen-only .device__display,
 .screen-only .device__notch { display: none; }
 .screen-only .screen { left: 0; top: 0; transform: none; clip-path: none; }
-.screen-only:not(.no-device-shadow) .device { filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.28)); }
+.screen-only .device::before { inset: 0; border-radius: 0; }
 
 /* Camera notch, cut from the same image and laid over the screen, as on the device. */
 /* Starts 6 px up inside the black bezel so the notch joins the bezel with no gap;
@@ -806,6 +813,9 @@ button.date-chip:focus-visible { outline: 4px solid var(--c-black); outline-offs
 .day[aria-expanded="false"] img { transform: rotate(-90deg); }
 .day:focus-visible { outline: 4px solid var(--c-black); outline-offset: -4px; }
 .day-rows[hidden] { display: none; }
+/* Days scrolled out of sight are not laid out or painted, so a 30-day list renders as
+   quickly as today's (the size is a stand-in until a day has been seen) */
+.journal-list .day-group { content-visibility: auto; contain-intrinsic-size: auto 800px; }
 
 .txn {
   width: 100%; height: 99px;
@@ -931,6 +941,10 @@ button.date-chip:focus-visible { outline: 4px solid var(--c-black); outline-offs
 .drawer { position: absolute; inset: 0; z-index: 20; }
 .drawer[hidden] { display: none; }
 .drawer__scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.25); }
+/* Sliding and fading parts get their own compositor layer as soon as they show, so the first
+   frames of the motion aren't spent promoting them */
+.menu, .bsheet { will-change: transform; }
+.drawer__scrim, .sheet-layer__backdrop { will-change: opacity; }
 .menu {
   position: absolute; left: 3px; top: 0; width: 470px; height: 1520px;
   border-radius: 20px; overflow: hidden;
@@ -1230,7 +1244,16 @@ button.set-row:focus-visible { outline: 4px solid var(--c-black); outline-offset
 .coll-rows { overflow: hidden; }
 .coll-rows[hidden] { display: none; }
 
-.coll-item { padding: 15px 15px 0; border-bottom: 1px solid var(--c-gray-200); color: var(--c-black); }
+/* z-index: 0 keeps the cell's own stacking inside it, under the sticky day header */
+.coll-item { position: relative; z-index: 0; padding: 15px 15px 0; border-bottom: 1px solid var(--c-gray-200); color: var(--c-black); }
+/* The press target for the whole cell (opens the report ticket); a light shade while pressed */
+.coll-item__open {
+  position: absolute; inset: 0; z-index: 1; width: 100%;
+  appearance: none; border: 0; margin: 0; padding: 0; background: transparent;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.coll-item__open:active { background: rgba(0, 0, 0, 0.05); }
+.coll-item__open:focus-visible { outline: 4px solid var(--c-black); outline-offset: -4px; }
 .coll-item__head { display: flex; align-items: center; height: 41px; }
 .coll-item__title { flex: 1; min-width: 0; margin: 0; font-size: 26px; line-height: 31px; font-weight: 700; }
 .coll-chip {
@@ -1243,6 +1266,7 @@ button.set-row:focus-visible { outline: 4px solid var(--c-black); outline-offset
 .coll-item .coll-desc { margin-top: 5px; font-size: 24px; line-height: 29px; font-style: italic; color: var(--c-ink-disabled); }
 .coll-item__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 15px 0 20px; }
 .coll-btn {
+  position: relative; z-index: 2;   /* above the cell's press target */
   height: 72px; display: grid; place-items: center;
   appearance: none; border: 0; margin: 0; padding: 0;
   border-radius: var(--r-key); background: var(--c-gray-50); box-shadow: var(--shadow-key);

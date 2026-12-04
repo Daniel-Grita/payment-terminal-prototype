@@ -46,8 +46,8 @@
     return document.documentElement.getAttribute("data-ui") === "old" && OLD_UI_SCREENS[id] || id;
   }
   var OLD_ANNOUNCE = {
-    "approved-old": "Débit, CB. Paiement sans contact accepté",
-    "receipt-old": "Paiement accepté. Ticket commerçant ?"
+    "approved-old": "Debit, CB. Contactless payment accepted",
+    "receipt-old": "Payment accepted. Merchant receipt?"
   };
 
   // What each transaction screen shows (Figma frames 5735:43828 … 5987:6264).
@@ -255,6 +255,7 @@
   });
 
   /* ---- Old UI: the previous software's two end-of-payment screens ----
+     The old software is French; English is translated from it, like the rest of the prototype.
      Chosen in the stage menu (Interface › Old). Everything up to Authorization is shared;
      "approved" and "receipt" are swapped for these. Built from screenshots of the old
      software (no Figma frames), so positions are measured off the images. */
@@ -264,7 +265,7 @@
       '  <span class="statusbar__time">16:25</span>' +
       '  <img class="statusbar__icons" src="assets/status-icons.svg" alt="">' +
       "</div>" +
-      '<div class="old-title">Transaction terminée</div>' +
+      '<div class="old-title">Transaction complete</div>' +
       '<div class="old-band"></div>'
     );
   }
@@ -272,28 +273,28 @@
     return '<p class="old-amount ' + cls + '" data-amount><span data-amount-value>0,00</span> €</p>';
   }
   screen.insertAdjacentHTML("beforeend",
-    '<section class="view view--old" data-view="approved-old" lang="fr">' +
+    '<section class="view view--old" data-view="approved-old">' +
       oldHeader() +
-      '<p class="old-scheme-label old-debit--top">Débit</p>' +
+      '<p class="old-scheme-label old-debit--top">Debit</p>' +
       '<p class="old-cb">CB</p>' +
       oldAmount("old-amount--approved") +
-      '<p class="old-message">Paiement sans contact<br>accepte</p>' +
+      '<p class="old-message">Contactless payment<br>was accepted</p>' +
     "</section>" +
-    '<section class="view view--old" data-view="receipt-old" lang="fr">' +
+    '<section class="view view--old" data-view="receipt-old">' +
       oldHeader() +
       '<div class="old-card">' +
-      '  <p class="old-card__head">Paiement accepte</p>' +
-      '  <p class="old-card__date" data-old-date>Le 05/08/26 a 12:13:44</p>' +
+      '  <p class="old-card__head">Payment accepted</p>' +
+      '  <p class="old-card__date" data-old-date></p>' +
       '  <img class="old-card__cb" src="assets/cb-logo@2x.webp" alt="CB">' +
-      '  <p class="old-scheme-label old-card__debit">Débit</p>' +
+      '  <p class="old-scheme-label old-card__debit">Debit</p>' +
          oldAmount("old-amount--card") +
       '  <svg class="old-card__check" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="25"/><path d="M14 25.5l7.5 7.5L36.5 18"/></svg>' +
       "</div>" +
-      '<p class="old-question">Ticket commerçant ?</p>' +
-      '<button class="old-btn old-btn--view" type="button" data-action="open-ticket" data-autofocus aria-label="Voir le ticket"><img src="assets/icon-view.svg" alt=""></button>' +
+      '<p class="old-question">Merchant receipt?</p>' +
+      '<button class="old-btn old-btn--view" type="button" data-action="open-ticket" data-autofocus aria-label="View receipt"><img src="assets/icon-view.svg" alt=""></button>' +
       '<div class="old-btn old-btn--email" aria-hidden="true"><img src="assets/icon-email.svg" alt=""></div>' +
       '<div class="old-btn old-btn--print" aria-hidden="true"><img src="assets/icon-printer.svg" alt=""></div>' +
-      '<button class="old-btn old-btn--close" type="button" data-action="skip">Fermer</button>' +
+      '<button class="old-btn old-btn--close" type="button" data-action="skip">Close</button>' +
       ticketTemplate(false, "merchant") +
     "</section>"
   );
@@ -492,13 +493,15 @@
     });
   }
 
-  // The Old UI's receipt card shows when the sale was approved: "Le 11/11/26 a 14:05:09".
-  function stampOldDate() {
-    var d = new Date();
+  // The Old UI's receipt card shows when the sale was approved: "On 11/11/26 at 14:05:09".
+  var oldDate = new Date();
+  function stampOldDate(d) {
+    oldDate = d || new Date();
     var p = function (n) { return (n < 10 ? "0" : "") + n; };
-    views["receipt-old"].querySelector("[data-old-date]").textContent =
-      "Le " + p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + String(d.getFullYear()).slice(2) +
-      " a " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+    views["receipt-old"].querySelector("[data-old-date]").textContent = T("On {date} at {time}", {
+      date: p(oldDate.getDate()) + "/" + p(oldDate.getMonth() + 1) + "/" + String(oldDate.getFullYear()).slice(2),
+      time: p(oldDate.getHours()) + ":" + p(oldDate.getMinutes()) + ":" + p(oldDate.getSeconds())
+    });
   }
 
   // A GIF that plays once only restarts when it gets a new URL, so each visit to Approved
@@ -805,18 +808,23 @@
   var CASCADE = { step: 40, duration: 320, rise: 24 };
   function cascadeJournal(startDelay) {
     if (reducedMotion.matches) return;
-    var listTop = journalList.getBoundingClientRect().top;
-    var listBottom = journalList.getBoundingClientRect().bottom;
-    var i = 0;
-    journalList.querySelectorAll(".day, .txn, .journal-empty").forEach(function (el) {
-      el.getAnimations().forEach(function (a) { a.cancel(); });
-      var r = el.getBoundingClientRect();
-      if (r.height === 0 || r.top > listBottom || r.bottom < listTop) return;
+    journalList.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); });
+    // Measure first, then animate. The rows are in top-to-bottom order, so measuring stops at
+    // the first one below the list: the rest are never laid out (see .day-group in styles.css).
+    var box = journalList.getBoundingClientRect();
+    var rows = journalList.querySelectorAll(".day, .txn, .journal-empty");
+    var shown = [];
+    for (var n = 0; n < rows.length; n++) {
+      var r = rows[n].getBoundingClientRect();
+      if (r.height === 0 || r.bottom < box.top) continue;
+      if (r.top > box.bottom) break;
+      shown.push(rows[n]);
+    }
+    shown.forEach(function (el, i) {
       el.animate(
         [{ opacity: 0, transform: "translateY(" + CASCADE.rise + "px)" }, { opacity: 1, transform: "none" }],
         { duration: CASCADE.duration, delay: startDelay + i * CASCADE.step, easing: EASE_OUT, fill: "backwards" }
       );
-      i++;
     });
   }
 
@@ -843,7 +851,8 @@
   /* ---- Overlays: fade in/out (Smart Animate between frames reads as a dissolve) ---- */
 
   // Bottom sheets slide up from the bottom edge while their backdrop fades in, and slide
-  // back down to close (prototype motion; Figma dissolves them).
+  // back down to close (prototype motion; Figma dissolves them). The side menu uses the same
+  // pair: sliding panels start fast and settle on the way in, and accelerate on the way out.
   var SHEET_IN = { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
   var SHEET_OUT = { duration: 220, easing: EASE_IN };
 
@@ -859,7 +868,7 @@
     if (duration && !reducedMotion.matches) {
       if (sheet) {
         el.querySelector(".sheet-layer__backdrop").animate([{ opacity: 0 }, { opacity: 1 }], { duration: SHEET_IN.duration, easing: EASE_OUT });
-        sheet.animate([{ transform: "translateY(" + sheet.offsetHeight + "px)" }, { transform: "none" }], SHEET_IN);
+        sheet.animate([{ transform: "translateY(100%)" }, { transform: "none" }], SHEET_IN);
       } else {
         el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration, easing: EASE_IN });
       }
@@ -880,7 +889,7 @@
     var sheet = el.querySelector(".bsheet");
     if (duration && !reducedMotion.matches && sheet) {
       el.querySelector(".sheet-layer__backdrop").animate([{ opacity: 1 }, { opacity: 0 }], { duration: SHEET_OUT.duration, easing: EASE_IN, fill: "forwards" });
-      sheet.animate([{ transform: "none" }, { transform: "translateY(" + sheet.offsetHeight + "px)" }],
+      sheet.animate([{ transform: "none" }, { transform: "translateY(100%)" }],
         { duration: SHEET_OUT.duration, easing: SHEET_OUT.easing, fill: "forwards" }).finished.then(done, function () { /* cancelled: reopened meanwhile */ });
     } else if (duration && !reducedMotion.matches) {
       el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: duration, easing: EASE_IN, fill: "forwards" }).finished.then(done, function () { /* cancelled: reopened meanwhile */ });
@@ -890,9 +899,9 @@
   }
 
   /* ---- H1 · Side menu ----
-     Figma: ☰ dissolves (50 ms) to the dimmed screen, then the menu moves in from the left
-     after 0.2 s (200 ms ease-in). Picking an entry shows it selected, and 0.2 s later the
-     screen changes (Smart Animate 300 ms ease-in). */
+     The menu slides in from the left as the screen dims, with the sheets' timing. (Figma waits
+     0.2 s and then moves it with ease-in over 200 ms, which read as lag and then a jolt.)
+     Picking an entry shows it selected, then the screen changes (Smart Animate 300 ms ease-in). */
 
   var menuOpener = null;
   var menuBusy = false;
@@ -919,9 +928,8 @@
     drawer.hidden = false;
     cancelAll(drawer);
     if (!reducedMotion.matches) {
-      scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 50, easing: EASE_IN });
-      menuEl.animate([{ transform: "translateX(-480px)" }, { transform: "translateX(0)" }],
-        { duration: 200, delay: 200, easing: EASE_IN, fill: "backwards" });
+      scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SHEET_IN.duration, easing: EASE_OUT });
+      menuEl.animate([{ transform: "translateX(-480px)" }, { transform: "none" }], SHEET_IN);
     }
     drawer.querySelector("button.menu__item.is-current").focus({ preventScroll: true });
     announce(T("Menu"));
@@ -936,9 +944,9 @@
       if (restoreFocus && menuOpener) menuOpener.focus({ preventScroll: true });
     };
     if (reducedMotion.matches) { done(); return; }
-    scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: EASE_OUT, fill: "forwards" });
-    menuEl.animate([{ transform: "translateX(0)" }, { transform: "translateX(-480px)" }],
-      { duration: 200, easing: EASE_OUT, fill: "forwards" }).finished.then(done, function () { /* cancelled: reopened meanwhile */ });
+    scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SHEET_OUT.duration, easing: EASE_IN, fill: "forwards" });
+    menuEl.animate([{ transform: "none" }, { transform: "translateX(-480px)" }],
+      { duration: SHEET_OUT.duration, easing: SHEET_OUT.easing, fill: "forwards" }).finished.then(done, function () { /* cancelled: reopened meanwhile */ });
   }
 
   function menuGo(btn) {
@@ -951,7 +959,7 @@
       go(target, EASE_IN_300);
       // The new screen fades in over the menu; then the menu goes away underneath it.
       setTimeout(function () { closeMenuNow(); }, reducedMotion.matches ? 0 : 300);
-    }, 200);
+    }, 120);
   }
 
   function closeMenuNow() {
@@ -1170,7 +1178,7 @@
       { id: "mastercard", name: "Mastercard", logo: "assets/scheme-mastercard.svg", w: 44, h: 31 },
       { id: "visa", name: "Visa", logo: "assets/scheme-visa.svg", w: 63, h: 31 }
     ] },
-    { id: "conecs", name: "Conecs TR", schemes: [
+    { id: "conecs", name: "Conecs meal vouchers", schemes: [
       { id: "conecs", name: "Conecs", logo: "assets/scheme-conecs.svg", w: 44, h: 19 }
     ] },
     { id: "qr", name: "QR codes", schemes: [
@@ -1573,9 +1581,11 @@
   function reportHtml(r, id) {
     return (
       '<article class="coll-item">' +
+      // The whole cell opens the report ticket: this button covers it, under the two actions.
+      '<button class="coll-item__open" type="button" data-action="open-cticket" data-report="' + id + '" aria-label="' + T("{title}, view the report", { title: T(r.title) }) + '" aria-haspopup="dialog"></button>' +
       '<div class="coll-item__head"><h2 class="coll-item__title">' + T(r.title) + "</h2>" +
       '<span class="coll-chip coll-chip--' + r.status + '">' + T(r.status) + "</span></div>" +
-      '<p class="coll-line">' + T("Contrat #{n}", { n: r.contract }) + "</p>" +
+      '<p class="coll-line">' + T("Contract #{n}", { n: r.contract }) + "</p>" +
       '<p class="coll-line">' + reportRef(r) + "</p>" +
       '<p class="coll-desc">' + collCount(r.debits, "{n} debit: {amount} €", "{n} debits: {amount} €") + "<br>" +
         collCount(r.credits, "{n} credit: {amount} €", "{n} credits: {amount} €") + "<br>" +
@@ -1705,7 +1715,7 @@
   function fillCticket(r) {
     var t = r.ticket;
     cticketBody.innerHTML =
-      '<p class="cticket__title">' + T("File collection for") + "<br>" + T("{app} application", { app: t.app }) + "</p>" + GAP +
+      '<p class="cticket__title">' + T("File collection for") + "<br>" + T("{app} application", { app: T(t.app) }) + "</p>" + GAP +
       line(T("the {date}", { date: t.date })) + line(T("at {time}", { time: t.time })) + GAP +
       line("payxpert france 69 lyon") + GAP +
       line("001696") + line("16808") + line("54003281000041") + line("2010") + GAP +
@@ -2421,6 +2431,7 @@
      i18n.js translates the screens built once (HTML and templates); this re-renders the
      parts written as the prototype runs, so the screen on show switches in place. */
   function relocalize() {
+    stampOldDate(oldDate);
     renderBadge();
     renderPills();
     renderJournal();
@@ -2440,6 +2451,7 @@
   window.I18N.onChange(relocalize);
 
   renderAmount();
+  stampOldDate();
   renderBadge();
   renderPills();
   setCopy("customer");
