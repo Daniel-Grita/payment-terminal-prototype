@@ -806,13 +806,14 @@
   // Day headers and rows slide up and fade in one after another, top to bottom.
   // Only what is on screen animates; rows further down are already in place when scrolled to.
   var CASCADE = { step: 40, duration: 320, rise: 24 };
-  function cascadeJournal(startDelay) {
+  function cascadeJournal(startDelay) { cascadeVisible(journalList, ".day, .txn, .journal-empty", startDelay, CASCADE.step); }
+  function cascadeVisible(list, selector, startDelay, step) {
     if (reducedMotion.matches) return;
-    journalList.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); });
+    list.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); });
     // Measure first, then animate. The rows are in top-to-bottom order, so measuring stops at
     // the first one below the list: the rest are never laid out (see .day-group in styles.css).
-    var box = journalList.getBoundingClientRect();
-    var rows = journalList.querySelectorAll(".day, .txn, .journal-empty");
+    var box = list.getBoundingClientRect();
+    var rows = list.querySelectorAll(selector);
     var shown = [];
     for (var n = 0; n < rows.length; n++) {
       var r = rows[n].getBoundingClientRect();
@@ -823,7 +824,7 @@
     shown.forEach(function (el, i) {
       el.animate(
         [{ opacity: 0, transform: "translateY(" + CASCADE.rise + "px)" }, { opacity: 1, transform: "none" }],
-        { duration: CASCADE.duration, delay: startDelay + i * CASCADE.step, easing: EASE_OUT, fill: "backwards" }
+        { duration: CASCADE.duration, delay: startDelay + i * step, easing: EASE_OUT, fill: "backwards" }
       );
     });
   }
@@ -1620,7 +1621,7 @@
     return d && d.reports[Number(p[1])];
   }
 
-  // Placeholders over the list, then the list (Frame 6 → 1 → 11, and 52 → 9).
+  // Placeholders over the list, then the list cascades in (Frame 6 → 1 → 11, and 52 → 9).
   function collLoad(ms, then) {
     collSkeleton.hidden = false;
     collDays.style.visibility = "hidden";   // the intro stays, as in Figma
@@ -1629,6 +1630,8 @@
       collList.scrollTop = 0;
       collSkeleton.hidden = true;
       collDays.style.visibility = "";
+      // Report cells are much taller than the history's rows, so they follow each other more slowly.
+      cascadeVisible(collList, ".day, .coll-item", 0, 70);
       if (then) then();
     }, ms);
   }
