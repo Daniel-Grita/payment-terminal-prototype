@@ -49,8 +49,8 @@ Figma file `SgRqzQkSTAUxX8HAyYqgrp`, section `5991:6705` "Transaction History" (
 `5991:10375`). It starts on the same amount-entry screen, so both flows share S1.
 
 ```
-S1 amount-entry ─ ☰ ─ dissolve 50 ─▶ dimmed (25% black) ─ 0.2 s, move in 200 ease-in ─▶ H1 menu
-H1 menu ─ Transaction's history ─ row selected, 0.2 s, Smart Animate 300 ease-in ─▶ H2 journal
+S1 amount-entry ─ ☰ ─ move in 320 decelerate, dimming (25% black) with it ─▶ H1 menu
+H1 menu ─ Transaction's history ─ row selected, 0.12 s, Smart Animate 300 ease-in ─▶ H2 journal
    └─ Charge ─ same timing ─▶ S1       (added: Figma has no way back to S1)
    └─ tap outside ─▶ closes             (added)
 H2 journal ─ filter icon ─ 300 ease-in ─▶ filters sheet
@@ -76,6 +76,8 @@ Deviations, all so the prototype behaves like the product rather than a click-th
   but not when coming back from details. Both bottom sheets slide up from the bottom edge
   (320 ms decelerate) as the backdrop fades in, and slide down to close (220 ms ease-in),
   instead of Figma's dissolve.
+- The side menu uses the sheets' timing (in 320 ms decelerate, out 220 ms ease-in). Figma's 0.2 s
+  wait and 200 ms ease-in read as lag and low frame rate.
 
 ## Update 2026-11-23 — Pay by Link
 

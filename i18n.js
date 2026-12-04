@@ -7,8 +7,7 @@
  *     everything already on screen (the static screens and the ones app.js builds once),
  *     keeping the English on each node so it can switch back;
  *   - t("English", { n: 3 }) is for the text app.js writes as it runs ({n} is filled in).
- * Strings with no entry stay as they are (names, brands, numbers, and the Old UI, which
- * is French in both languages).
+ * Strings with no entry stay as they are (names, brands and numbers).
  *
  * French spacing (a no-break space before : ; ? ! and inside « ») is added when this
  * file loads, so the entries below are written with an ordinary space.
@@ -112,7 +111,7 @@
     "credit": "crédit",
     "cancellation": "annulation",
     "Transaction status": "Statut de la transaction",
-    "accepter": "acceptée",
+    "accepted": "acceptée",
     "declined": "refusée",
     "Merchant account": "Compte commerçant",
     "Processing schemes": "Réseaux de paiement",
@@ -226,7 +225,23 @@
     "Restaurant ticket - acct": "Titre-restaurant - acct",
     "File collection n° {no} - {date} at {time}": "Télécollecte n° {no} - {date} à {time}",
     "File collection created - {date} at {time}": "Télécollecte créée - {date} à {time}",
-    "Contrat #{n}": "Contrat n° {n}",
+    "Contract #{n}": "Contrat n° {n}",
+    "RESTAURANT TICKET": "TITRE-RESTAURANT",
+    "Conecs meal vouchers": "Conecs titres-restaurant",
+    "mock payxpert2 cont...": "bouchonné payxpert2 cont...",
+    "CB Contact - Elitt - Payxpert contract": "CB Contact - Elitt - Contrat Payxpert",
+
+    /* ---- Old UI (the previous software) ---- */
+    "Transaction complete": "Transaction terminée",
+    "Debit": "Débit",
+    "Contactless payment": "Paiement sans contact",
+    "was accepted": "accepté",
+    "Merchant receipt?": "Ticket commerçant ?",
+    "View receipt": "Voir le ticket",
+    "Close": "Fermer",
+    "On {date} at {time}": "Le {date} à {time}",
+    "Debit, CB. Contactless payment accepted": "Débit, CB. Paiement sans contact accepté",
+    "Payment accepted. Merchant receipt?": "Paiement accepté. Ticket commerçant ?",
     "{n} debit: {amount} €": "{n} débit : {amount} €",
     "{n} debits: {amount} €": "{n} débits : {amount} €",
     "{n} credit: {amount} €": "{n} crédit : {amount} €",
@@ -235,6 +250,7 @@
     "{n} cancellations: {amount} €": "{n} annulations : {amount} €",
     "{n} refused (TNA)": "{n} refusées (TNA)",
     "{n} refused (TNA) one": "{n} refusée (TNA)",
+    "{title}, view the report": "{title}, voir le rapport",
     "{title}, email the report": "{title}, envoyer le rapport par e-mail",
     "{title}, print the report": "{title}, imprimer le rapport",
     "File collection for": "Télécollecte pour",

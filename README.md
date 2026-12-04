@@ -104,7 +104,7 @@ their business day has ended. The hours reset when the page reloads.
 
 | # | Screen | Moves on |
 |---|---|---|
-| R1 | File collection's history | grey placeholders for 2.5 s, then the reports, newest day first · a day header slides its reports shut (chevron up) or open · **@** or the **printer** on a report opens R2 · the **upload** icon opens Send |
+| R1 | File collection's history | grey placeholders for 2.5 s, then the reports, newest day first · a day header slides its reports shut (chevron up) or open · tapping a report’s cell opens R2 · **@** on a report opens the email dialog (its **printer** is inert) · the **upload** icon opens Send |
 | — | Send (dialog) | **Send**: a spinner replaces the icon for 2.5 s, placeholders for 1.5 s, then today's reports appear on top · **Cancel** or a tap outside closes it |
 | R2 | Report ticket | **@** opens the email dialog · **Close** or Esc returns to R1 (print is inert) |
 | — | Email (dialog) | tapping the field types example@email.com in, or type any address · **Validate** or Enter: "sending in progress" for 1.5 s, then "Ticket has been sent" · **OK** returns to R1 |
@@ -134,11 +134,11 @@ The ☰ in the window's top-left corner, outside the terminal, opens the stage s
 
 - **Interface** switches between the **New** software (the Figma flows above) and the **Old**
   one. Old only changes the end of a payment: after Authorization it shows the old
-  "Paiement sans contact accepte" screen, then "Ticket commerçant ?" (the eye opens the
-  merchant receipt, **Fermer** starts a new sale). It applies from the next approval.
+  "Contactless payment was accepted" screen, then "Merchant receipt?" (the eye opens the
+  merchant receipt, **Close** starts a new sale). It applies from the next approval.
 - **Language** switches the terminal's screens between **English** and **Français**
-  (`i18n.js`). It applies at once, on the screen on show. The Old interface is French in
-  both. The Approved banner's images say "APPROVED", so in French the banner is drawn in
+  (`i18n.js`). It applies at once, on the screen on show. The Old interface, French in the
+  original software, follows the switch too. The Approved banner's images say "APPROVED", so in French the banner is drawn in
   live text with the same colours and the same sweep-in.
 - **Background** has eight presets, including green and blue screen for keying, plus a
   custom colour picker or hex field.
