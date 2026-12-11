@@ -103,8 +103,8 @@ Deviations:
   (Figma's only error); an invalid email or amount gets its own message. They start filled
   with Figma's example so the flow clicks straight through; L3 has no empty → filled jump.
 - The search filters by client's email; day headers and Payment attempts collapse.
-- Sample links are dated yesterday (Figma: 17 June 2026) so links awaiting payment are inside
-  their 15 days; times and amounts vary, and every row opens its own details.
+- Sample links are dated yesterday (Figma: 17 June 2026); times and amounts vary, and every row
+  opens its own details. No sample link is awaiting payment for now: the top one is €35, paid.
 - Communication language opens a bottom sheet (built like Filters / Print copies) with 19
   languages in their own names; about six and a half rows show and the list scrolls, with a
   fade on the edge that has more. Figma shows only "Français". The field gets a chevron. Copy fixes: "marchant",

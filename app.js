@@ -1889,13 +1889,13 @@
     return "pay.link.payxpert.com/b2c/" + s;
   }
 
-  // Figma 6481:35607 lists one day of links. They are dated yesterday so that the ones still
-  // awaiting payment are inside their 15 days. Figma's #123D245D / John Watson opens on 6481:35584.
+  // Figma 6481:35607 lists one day of links, dated yesterday. No sample link is awaiting
+  // payment for now. Figma's #123D245D / John Watson opens on 6481:35584.
   var plSeq = 0;
   var paylinks = (function () {
     var day = addDays(midnight(new Date()), -1);
     return [
-      ["17:40", "awaiting", "123456CD", 1500, "hudson@email.com", ["Martha", "Hudson", "221A Baker Street", "NW1 6XE", "London", "England", ""]],
+      ["17:40", "paid", "123456CD", 3500,"hudson@email.com", ["Martha", "Hudson", "221A Baker Street", "NW1 6XE", "London", "England", ""]],
       ["16:05", "paid", "123D245D", 1500, "watson@email.com", ["John", "Watson", "221B Baker Street", "NW1 6XE", "London", "England", "+44 7123456789"]],
       ["15:30", "failed", "ERO236-7", 4250, "lestrade@email.com", ["Greg", "Lestrade", "", "", "", "", "+44 7700900123"]],
       ["14:20", "paid", "124A771C", 1500, "adler@email.com", ["Irene", "Adler", "", "", "", "", ""]],
