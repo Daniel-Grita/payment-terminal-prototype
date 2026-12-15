@@ -65,14 +65,16 @@ An Alipay sale always ends on the new screens, even with the Old interface (it h
 | # | Screen | Moves on |
 |---|---|---|
 | H1 | Menu | ☰ dims the screen, the menu slides in · an entry opens its screen · tap outside closes |
-| H2 | Transaction's history | **Today / 7 last days / 30 last days / Current month** pick the period (the line under them shows it, with the total) · **Filters** icon opens the filters sheet · a row opens H3 · a day header collapses its rows · drag or scroll the list |
-| H2 | Filters (sheet) | pick one chip per group (ALL clears it) · **Apply filters** filters the list and shows the count on the icon · **Cancel** · **Reset** |
+| H2 | Transaction's history | **Today / 7 last days / 30 last days / Current month** pick the period (the line under them shows it, with the total) · **Filters** icon opens the filters sheet · **chart** button opens H4 · a row opens H3 · a day header collapses its rows · drag or scroll the list |
+| H2 | Filters (sheet) | pick one chip per group (ALL clears it; processing schemes: CB, Mastercard, American Express, Visa) · **Apply filters** filters the list and shows the count on the icon · **Cancel** · **Reset** |
+| H4 | Summary | the Daily summary screen, counting only the transactions listed in H2 (its period and filters) · **←** back to H2 |
 | H3 | Transaction's details | **←** back to H2 · **share** icon opens "Editing a duplicate" |
 | H3 | Editing a duplicate (sheet) | **Customer copy** or **Merchant copy** opens the receipt · **Close** returns to the sheet |
 
-The list is sample activity generated back from today each time the page opens: 45 days of
-card payments (4 to 12 a day, fewer on Sundays, 08:30–21:30; today's all before now) with
-varied amounts, card numbers and schemes (mostly CB, some Mastercard and Visa), a few
+The list is sample activity generated back from today each time the page opens: 31 days of
+card payments, never from last year (4 to 12 a day, fewer on Sundays, 08:30–21:30; today's all before now) with
+varied amounts, card numbers and schemes (mostly CB, some Mastercard, Visa and American Express), Conecs meal-voucher
+cards (up to 25 €), QR payments with Alipay+ and WeChat Pay (at least one of each a day), some tips, a few
 credits (refunds) and cancellations, and about one in eight declined. Each day is drawn from
 a generator seeded with its date, so a past day reads the same on every reload. Days before
 today count as collected; today's don't yet. Totals add accepted transactions only, credits
@@ -82,7 +84,7 @@ today, with their amount and time.
 
 ### Daily summary and business-day hours
 
-D1 follows Figma: **Operations** (1732:26911) and **Payment methods** (1850:5027, cards / Conecs TR / QR codes, each group collapsible). The figures are computed from sample activity, so every total agrees across both tabs. D2 and D3 follow the PayXpress manual.
+D1 follows Figma: **Operations** (1732:26911) and **Payment methods** (1850:5027, cards / Conecs TR / QR codes with Alipay+ and WeChat Pay, each group collapsible). The figures are computed from sample activity, so every total agrees across both tabs. D2 and D3 follow the PayXpress manual.
 
 **Upcoming features** (stage menu, the ☰ in the page's top-left corner; remembered per browser): **ECR & Quick mode** splits Accepted debits into payments made through the cash machine and payments made on the terminal alone, and adds the **More info** note (Figma 2563:15083). Payments made in the prototype count as Quick mode.
 
@@ -170,4 +172,4 @@ it back. Esc or a click outside closes the panel.
 - Tickets are set in Monaco in Figma (macOS only); elsewhere they fall back to Fira Mono.
 - Animations are animated WebPs made from the designer's files: `assets/loader.webp` (Please wait, Card read, Authorization; lossless, from an MP4) and `assets/present-card.webp` (Present card; the tap-to-pay GIF, lossy, flattened on the white panel) loop; `assets/approved-banner.webp` (lossless, from an MP4) plays once each time Approved appears. With reduced motion on, a still frame shows instead.
 - Keyboard: Tab moves through the controls and stays inside an open menu, sheet, dialog or ticket; Esc closes it. On Present card, focus lands on a hidden "Tap card" button, so Enter taps the card.
-- Shown but not wired: the ⇄ icon and DEBIT / WITH TIPS chips on the keypad, the history's "custom" period chip and chart button, the daily summary's share icon, the settings other than Daily summary, and Support and About in the menu. Not covered: declined payments, tips and PIN entry.
+- Shown but not wired: the ⇄ icon and DEBIT / WITH TIPS chips on the keypad, the history's "custom" period chip, the daily summary's share icon, the settings other than Daily summary, and Support and About in the menu. Not covered: declined payments, tips and PIN entry.

@@ -155,6 +155,7 @@
     "Daily Summary": "Total journalier",
     "Total of transactions:": "Total des transactions :",
     "Summary": "Synthèse",
+    "Summary of these transactions": "Synthèse de ces transactions",
     "operations": "opérations",
     "payment methods": "moyens de paiement",
     "Type (transaction volume)": "Type (nombre de transactions)",
