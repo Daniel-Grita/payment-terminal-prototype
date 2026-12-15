@@ -233,7 +233,7 @@
       '      <div class="ticket__icon"><img src="assets/icon-contactless.svg" alt=""></div>' +
       big + line("contactless") + line("A0000000041010") + space +
       // Reads ALIPAY+ for an Alipay payment (Figma 5987:4788), on the sale's ticket and on its duplicate.
-      line('<span data-method-only="card">debit mastercard</span><span data-method-only="alipay">alipay+</span>') + line("18/11/25 - 17:12:50") + space +
+      line('<span data-method-only="card">debit mastercard</span><span data-method-only="alipay">alipay+</span><span data-method-only="wechat">wechat pay</span>') + line("18/11/25 - 17:12:50") + space +
       line("payxpert france 69") + line("lyon") + big + big +
       line("0001695") + space + line("16808") + line("54003281000041") + space +
       line("XXXXXXXXXXXX4751") + line("D2429E7B493D9005") + space +
@@ -364,7 +364,7 @@
   var holdTimer = null;
   var z = 1;
 
-  // How the sale on show is being paid: "card" or "alipay". Each payment screen carries it as
+  // How the sale on show is being paid: "card" or "alipay" (the history also has "wechat"). Each payment screen carries it as
   // data-method, which picks between its [data-method-only] variants (styles.css). Details
   // carries the method of the transaction it shows instead (see openDetails).
   var payMethod = "card";
@@ -441,12 +441,19 @@
     if (id === "approved-old") { recordSale(); stampOldDate(); }
     if (id !== "receipt" && id !== "receipt-old") closeTicket(false);
     if (id === "journal" && journalDirty) renderJournal();
-    // Coming back from a transaction's details keeps the list still; any other arrival cascades it in.
-    if (id === "journal" && prevId !== "details") cascadeJournal(120);
+    // Coming back from a transaction's details or its summary keeps the list still; any other arrival cascades it in.
+    if (id === "journal" && prevId !== "details" && !(prevId === "summary" && dsJournal)) cascadeJournal(120);
     if (id !== "journal") hideLayer(filtersLayer, 0);
     if (id !== "details") { hideLayer(printLayer, 0); hideLayer(copyTicket, 0); }
     // Daily summary always opens on the last business day that has ended, on Operations.
-    if (id === "summary") { dsDay = lastCompleteDay(new Date()); selectTab("ops", false, false); renderSummary(); cascadeRows(activePanel(), 120); }
+    // From the history's chart button (dsJournal set) it sums up the transactions listed there.
+    if (id === "summary") {
+      if (!dsJournal) dsDay = lastCompleteDay(new Date());
+      selectTab("ops", false, false); renderSummary(); cascadeRows(activePanel(), 120);
+      if (dsJournal) announce(T("Summary of these transactions"));
+    } else {
+      dsJournal = null;
+    }
     if (id === "settings" && prevId !== "summary-settings") cascadeRows(views["settings"], 120, ".set-row");
     if (id === "summary-settings") renderHours();
     else hideLayer(timeLayer, 0);
@@ -548,14 +555,22 @@
      opened: POOL_DAYS days of card activity, 4 to 12 a day (fewer on Sundays), between 08:30
      and 21:30, none later than now. Each day is drawn from a generator seeded with its date, so
      a day reads the same on every reload and yesterday's payments don't change tomorrow.
-     Mostly CB debits, with Mastercard and Visa, a few refunds (credits) and cancellations, and
-     about one in eight declined. Everything before today has been collected; today's
-     transactions go out in tonight's file collection. */
-  var POOL_DAYS = 45;
+     Mostly CB debits, with Mastercard, Visa and American Express, a few refunds (credits) and
+     cancellations, and about one in eight declined. Everything before today has been collected;
+     today's transactions go out in tonight's file collection.
+     Only the last weeks, and never last year: early in January the pool is shorter. */
+  var POOL_DAYS = 31;   // enough for "30 last days" and "current month"
   var SCHEMES = {
     cb: { name: "CB", logo: "assets/cb-small.svg", w: 36, h: 25 },
     mastercard: { name: "Mastercard", logo: "assets/scheme-mastercard.svg", w: 36, h: 25 },
-    visa: { name: "Visa", logo: "assets/scheme-visa.svg", w: 51, h: 25 }
+    visa: { name: "Visa", logo: "assets/scheme-visa.svg", w: 51, h: 25 },
+    amex: { name: "American Express", logo: "assets/scheme-amex.svg", w: 37, h: 25 },
+    conecs: { name: "Conecs", logo: "assets/scheme-conecs.svg", w: 58, h: 25 }
+  };
+  // Paid by QR code: the row shows the wallet's logo instead of a card number.
+  var WALLETS = {
+    alipay: { name: "Alipay+", logo: "assets/alipay-logo@2x.png", w: 86, h: 25 },
+    wechat: { name: "WeChat Pay", logo: "assets/wechat-pay-logo@2x.png", w: 85, h: 25 }
   };
 
   function seededRandom(seed) {   // mulberry32: the same seed gives the same sequence
@@ -571,7 +586,12 @@
     var today = midnight(now), pool = [];
     for (var d = 0; d < POOL_DAYS; d++) {
       var day = addDays(today, -d);
-      var rand = seededRandom(day.getFullYear() * 10000 + (day.getMonth() + 1) * 100 + day.getDate());
+      if (day.getFullYear() !== today.getFullYear()) break;
+      var seed = day.getFullYear() * 10000 + (day.getMonth() + 1) * 100 + day.getDate();
+      var rand = seededRandom(seed);
+      // A second stream for the tip and the mode, so the amounts and times above stay as they were.
+      var extra = seededRandom(seed + 7919);
+      var how = seededRandom(seed + 104729);   // and a third for how it was paid
       var n = 4 + Math.floor(rand() * 9);
       if (day.getDay() === 0) n = Math.ceil(n / 2);
       // Past days trade 08:30–21:30. Today's payments all fall before now, so "today" is never
@@ -589,21 +609,35 @@
         at.setHours(0, open + Math.floor(rand() * span), Math.floor(rand() * 60), 0);
         var pick = rand();
         var kind = rand();
-        rows.push({
+        var row = {
           date: at,
           // Small baskets are the most common: 2 € to about 160 €, to the 10 cents.
           cents: Math.round((2 + Math.pow(rand(), 2.4) * 158) * 10) * 10,
-          scheme: pick < 0.62 ? "cb" : pick < 0.85 ? "mastercard" : "visa",
+          scheme: pick < 0.55 ? "cb" : pick < 0.73 ? "mastercard" : pick < 0.89 ? "visa" : "amex",
           last4: String(1000 + Math.floor(rand() * 9000)),
           kind: kind < 0.05 ? "credit" : kind < 0.09 ? "cancellation" : "debit",
-          status: rand() < 0.12 ? "declined" : "accepted"
-        });
+          status: rand() < 0.12 ? "declined" : "accepted",
+          // Most sales start from the cash machine (ECR); some are keyed in on the terminal.
+          mode: extra() < 0.75 ? "ecr" : "quick",
+          tip: 0
+        };
+        // About one debit in five carries a tip of 0,50 € to 3,00 €, inside its amount.
+        if (row.kind === "debit" && extra() < 0.2) row.tip = Math.max(0, Math.min(row.cents - 100, (1 + Math.floor(extra() * 6)) * 50));
+        // About one in eight is paid by QR code (Alipay+ or WeChat Pay), and one in twelve with a
+        // Conecs meal-voucher card, capped at 25 € as meal vouchers are. Every day has at least
+        // one of each (its 2nd, 3rd and 4th rows), so any period's summary shows them.
+        var m = how();
+        var paid = [null, "alipay", "wechat", "conecs"][i] ||
+          (m < 0.07 ? "alipay" : m < 0.125 ? "wechat" : m < 0.21 ? "conecs" : "card");
+        row.method = WALLETS[paid] ? paid : "card";
+        if (WALLETS[paid]) row.scheme = paid;   // a wallet is its own scheme
+        if (paid === "conecs") { row.scheme = "conecs"; row.cents = Math.min(row.cents, 2500); row.tip = 0; }
+        rows.push(row);
       }
       rows.filter(function (r) { return r.date <= now; })
         .sort(function (a, b) { return b.date - a.date; })
         .forEach(function (r, i) {
           r.id = "p" + d + "-" + i;
-          r.method = "card";
           r.collected = d > 0;
           pool.push(r);
         });
@@ -613,6 +647,7 @@
 
   var transactions = generatePool(new Date());   // newest first
   var journalDirty = true;
+  var journalView = null;   // the period and rows on show in the history (renderJournal)
   var collapsedDays = {};
   var detailTxn = null;
 
@@ -633,20 +668,23 @@
   // A sale approved in the payment flow shows up in the history, under today's date.
   function recordSale() {
     var now = new Date();
+    var scheme = WALLETS[payMethod] ? payMethod : "cb";   // a wallet is its own scheme
     transactions.unshift({
       id: "s" + now.getTime(),
       cents: parseInt(digits || "0", 10),
       status: "accepted",
       kind: "debit",
-      scheme: "cb",
+      scheme: scheme,
       last4: "4751",   // the card on the sale's ticket
       method: payMethod,
+      mode: "quick",   // keyed in on the terminal
+      tip: 0,
       collected: false,
       date: now
     });
     journalDirty = true;
     // …and counts in the daily summary of the business day it falls in.
-    summaryTxns.push({ ts: now, kind: "debit", cents: parseInt(digits || "0", 10), tip: 0, scheme: payMethod === "alipay" ? "alipay" : "cb", mode: "quick", status: "accepted" });   // keyed in on the terminal
+    summaryTxns.push({ ts: now, kind: "debit", cents: parseInt(digits || "0", 10), tip: 0, scheme: scheme, mode: "quick", status: "accepted" });
   }
 
   /* ---- Filters: each group holds one value or none ("ALL") ---- */
@@ -663,13 +701,13 @@
   };
   var period = "today";
 
-  // One merchant account, so that filter keeps everything. The scheme chips are CB (three, as
-  // designed) and Mastercard; "Search by" isn't wired.
+  // One merchant account, so that filter keeps everything. The scheme chips are CB, Mastercard,
+  // American Express and Visa; "Search by" isn't wired.
   function matches(t, f, from) {
     if (t.date < from) return false;
     if (f.type && f.type !== (t.kind || "debit")) return false;
     if (f.status && f.status !== t.status) return false;
-    if (f.scheme && (t.method === "alipay" || t.scheme !== (f.scheme.indexOf("cb") === 0 ? "cb" : f.scheme))) return false;
+    if (f.scheme && t.scheme !== f.scheme) return false;
     if (f.collection && (f.collection === "collected") !== !!t.collected) return false;
     return true;
   }
@@ -750,7 +788,7 @@
   // A row with no card details (a payment link's attempt) shows the sample card ∗∗∗∗ 6666 CB.
   function rowHtml(t, inert) {
     var label = statusLabel(t);
-    var alipay = t.method === "alipay";
+    var wallet = WALLETS[t.scheme];   // Alipay+ or WeChat Pay
     var scheme = SCHEMES[t.scheme] || SCHEMES.cb;
     var last4 = t.last4 || "6666";
     var time = t.time || clock(t.date);
@@ -758,12 +796,12 @@
     return (
       (inert ? '<div class="txn txn--static">'
         : '<button class="txn" type="button" data-action="open-details" data-id="' + t.id + '"' +
-          ' aria-label="' + time + ", " + (alipay ? "Alipay+" : scheme.name + " " + T("card ending {n}", { n: last4 })) + ", " + label + ", " + txnAmount(t) + '">') +
+          ' aria-label="' + time + ", " + (wallet ? wallet.name : scheme.name + " " + T("card ending {n}", { n: last4 })) + ", " + label + ", " + txnAmount(t) + '">') +
       '<span class="txn__time"><span>' + time + '</span><img src="assets/icon-history.svg" alt="" width="32" height="32"></span>' +
       '<span class="txn__sep"></span>' +
       '<span class="txn__info">' +
-      (alipay
-        ? '<span class="txn__pan"><img src="assets/alipay-logo@2x.png" alt="" width="86" height="25"></span>'
+      (wallet
+        ? '<span class="txn__pan"><img src="' + wallet.logo + '" alt="" width="' + wallet.w + '" height="' + wallet.h + '"></span>'
         : '<span class="txn__pan">∗∗∗∗ ' + last4 + '<img src="' + scheme.logo + '" alt="" width="' + scheme.w + '" height="' + scheme.h + '"></span>') +
       '<span class="txn__status"><img src="assets/status-' + t.status + '.svg" alt="" width="32" height="32">' + label + "</span>" +
       "</span>" +
@@ -784,6 +822,7 @@
     var now = new Date();
     var from = PERIODS[period](now);
     var shown = transactions.filter(function (t) { return matches(t, applied, from); });
+    journalView = { from: from, to: now, rows: shown };   // what the chart button sums up
     views["journal"].querySelector("[data-journal-period]").textContent = stamp(from) + " → " + stamp(now);
     views["journal"].querySelector("[data-journal-total]").textContent = T("Total of transactions:") + " " + netTotal(shown);
     if (!shown.length) {
@@ -984,9 +1023,10 @@
 
   function fillDetails(t) {
     var d = views["details"];
-    d.setAttribute("data-method", t.method || "card");   // card or Alipay+ line, and the duplicate ticket
+    // Card number or not, and the duplicate ticket's card / Alipay+ / WeChat Pay line.
+    d.setAttribute("data-method", t.method || "card");
     var amount = fmt.format(t.cents / 100);
-    var scheme = SCHEMES[t.scheme] || SCHEMES.cb;
+    var scheme = SCHEMES[t.scheme] || WALLETS[t.scheme] || SCHEMES.cb;   // the card's or the wallet's logo
     var logo = d.querySelector("[data-detail='scheme']");
     d.querySelector("[data-detail='pan']").textContent = "∗∗∗∗ " + (t.last4 || "6666");
     logo.src = scheme.logo; logo.alt = scheme.name;
@@ -1030,6 +1070,7 @@
       case "toggle-day": toggleDay(el); return true;
       case "pick-period": pickPeriod(el); return true;
       case "open-details": openDetails(el.getAttribute("data-id")); return true;
+      case "open-journal-summary": openJournalSummary(); return true;
       case "open-filters":
         draft = Object.assign({}, applied);
         syncChips();
@@ -1121,10 +1162,11 @@
     ["13:10", "credit", 100, 0, "conecs", "ecr"],
     ["14:30", "debit", 1500, 0, "cb", "ecr", "declined"],
     ["15:25", "debit", 4200, 0, "visa", "ecr"],
+    ["16:20", "debit", 5600, 0, "amex", "ecr"],
     ["17:40", "debit", 1800, 200, "cb", "quick"],
-    ["18:30", "debit", 3000, 0, "qr-cb", "ecr"],
+    ["18:30", "debit", 3000, 0, "alipay", "ecr"],
     ["19:15", "debit", 3200, 0, "cb", "ecr"],
-    ["20:10", "debit", 2000, 150, "qr-cb", "quick"],
+    ["20:10", "debit", 2000, 150, "wechat", "quick"],
     ["21:50", "debit", 1450, 150, "mastercard", "ecr"],
     ["22:35", "cancellation", 1450, 0, "mastercard", "ecr"],
     ["24:40", "debit", 2200, 0, "cb", "ecr"],
@@ -1139,21 +1181,22 @@
       DAY_PATTERN.forEach(function (p, i) {
         var hm = p[0].split(":");
         var ts = at(addDays(today, d), Number(hm[0]) * 60 + Number(hm[1]));
-        if (ts > now) return;
+        if (ts > now || ts.getFullYear() !== now.getFullYear()) return;   // nothing from last year
         var nudge = p[1] === "debit" ? ((d + 5) * 3 + i) % 5 * 50 : 0;   // so each day's totals differ
         summaryTxns.push({ ts: ts, kind: p[1], cents: p[2] + nudge, tip: p[3], scheme: p[4], mode: p[5], status: p[6] || "accepted" });
       });
     }
   })();
 
-  // Accepted operations in a business day: by type, by mode and by scheme. Declined ones don't
+  // Accepted operations among `rows`: by type, by mode and by scheme. Declined ones don't
   // count. Every figure on both tabs comes from here, so the totals always agree.
-  function totalsFor(w) {
+  // Rows are { kind, cents (without the tip), tip, scheme, mode, status }.
+  function totalsFor(rows) {
     function bucket() { return { n: 0, base: 0, tipN: 0, tips: 0 }; }
     var t = { debitN: 0, base: 0, tipN: 0, tips: 0, cancelN: 0, cancel: 0, creditN: 0, credit: 0,
       modes: { ecr: bucket(), quick: bucket() }, schemes: {} };
-    summaryTxns.forEach(function (x) {
-      if (x.status !== "accepted" || x.ts < w.start || x.ts >= w.end) return;
+    rows.forEach(function (x) {
+      if (x.status !== "accepted") return;
       var s = t.schemes[x.scheme] || (t.schemes[x.scheme] = { n: 0, debits: 0, cancel: 0, credit: 0 });
       s.n++;
       if (x.kind === "debit") {
@@ -1172,22 +1215,18 @@
     return t;
   }
 
-  // Payment methods, grouped as in Figma 1850:5027. Logos are drawn at the size they have there.
+  // Payment methods, grouped as in Figma 1850:5027. Each logo comes from SCHEMES / WALLETS,
+  // drawn at the height it has there: [scheme id, height].
+  function logoAt(id, h) {
+    var s = SCHEMES[id] || WALLETS[id];
+    return { id: id, name: s.name, logo: s.logo, w: Math.round(s.w * h / s.h), h: h };
+  }
   var METHOD_GROUPS = [
-    { id: "cards", name: "Cards", schemes: [
-      { id: "cb", name: "CB", logo: "assets/cb-small.svg", w: 44, h: 30 },
-      { id: "mastercard", name: "Mastercard", logo: "assets/scheme-mastercard.svg", w: 44, h: 31 },
-      { id: "visa", name: "Visa", logo: "assets/scheme-visa.svg", w: 63, h: 31 }
-    ] },
-    { id: "conecs", name: "Conecs meal vouchers", schemes: [
-      { id: "conecs", name: "Conecs", logo: "assets/scheme-conecs.svg", w: 44, h: 19 }
-    ] },
-    { id: "qr", name: "QR codes", schemes: [
-      { id: "qr-cb", name: "CB", logo: "assets/cb-small.svg", w: 44, h: 30 },
-      // Only listed once an Alipay sale has been made in the prototype (empty rows are skipped).
-      { id: "alipay", name: "Alipay+", logo: "assets/alipay-logo@2x.png", w: 69, h: 20 }
-    ] }
-  ];
+    { id: "cards", name: "Cards", schemes: [["cb", 30], ["mastercard", 31], ["visa", 31], ["amex", 30]] },
+    { id: "conecs", name: "Conecs meal vouchers", schemes: [["conecs", 19]] },
+    // QR wallets only: a CB card isn't a QR payment.
+    { id: "qr", name: "QR codes", schemes: [["alipay", 20], ["wechat", 20]] }
+  ].map(function (g) { g.schemes = g.schemes.map(function (s) { return logoAt(s[0], s[1]); }); return g; });
   var collapsedGroups = {};
 
   // Upcoming features, switched from the stage menu (☰, top-left of the page) and remembered per browser.
@@ -1215,6 +1254,24 @@
   }
 
   var dsDay = null;   // midnight of the day the business day on show opens on
+
+  /* The same screen also sums up the history (the chart button under its total): the
+     transactions listed there, with its period and filters, and Back instead of the menu. */
+  var dsJournal = null;    // the history's { from, to, rows } while the summary shows them
+  var dsPills = dsView.querySelector("[data-ds-pills]");
+
+  // A history row as the summary counts it: the tip is kept apart from the amount.
+  function summaryRow(t) {
+    var tip = t.tip || 0;
+    return { kind: t.kind || "debit", cents: t.cents - tip, tip: tip, mode: t.mode || "ecr", status: t.status, scheme: t.scheme || "cb" };
+  }
+
+  // Cleared again by go() as soon as another screen shows.
+  function openJournalSummary() {
+    dsJournal = journalView;
+    go("summary", EASE_IN_300);
+    dsView.querySelector("[data-action='back-from-summary']").focus({ preventScroll: true });
+  }
 
   // Accepted debits, split by mode when "ECR & Quick mode" is on (Figma 2563:15083).
   function debitRows(t) {
@@ -1267,9 +1324,19 @@
   }
 
   function renderSummary() {
-    var w = windowFor(dsDay);
-    var t = totalsFor(w);
-    dsView.querySelector("[data-ds-period]").textContent = stamp(w.start) + " → " + stamp(new Date(w.end - 60000));
+    var rows, start, end;
+    if (dsJournal) {
+      rows = dsJournal.rows.map(summaryRow);   // exactly the rows listed in the history
+      start = dsJournal.from; end = dsJournal.to;
+      dsPills.innerHTML = filterPills.innerHTML;   // the history's applied filters, as pills
+    } else {
+      var w = windowFor(dsDay);
+      rows = summaryTxns.filter(function (x) { return x.ts >= w.start && x.ts < w.end; });
+      start = w.start; end = new Date(w.end - 60000);
+    }
+    dsView.setAttribute("data-ds-source", dsJournal ? "journal" : "daily");
+    var t = totalsFor(rows);
+    dsView.querySelector("[data-ds-period]").textContent = stamp(start) + " → " + stamp(end);
     dsView.querySelector("[data-ds-total]").textContent = signed(t.total);
 
     dsView.querySelector("[data-ds-panel='ops']").innerHTML = table(T("Type (transaction volume)"),
@@ -1296,7 +1363,7 @@
     input.addEventListener("change", function () {
       flags[key] = input.checked;
       try { localStorage.setItem(FLAGS_KEY, JSON.stringify(flags)); } catch (e) { /* not remembered */ }
-      if (dsDay) renderSummary();
+      if (current === "summary") renderSummary();
       applyFlagItems();
     });
   });
@@ -1477,6 +1544,10 @@
   function handleSummaryClick(action, el) {
     switch (action) {
       case "toggle-ds-group": toggleDsGroup(el); return true;
+      case "back-from-summary":
+        go("journal", EASE_IN_300);
+        views["journal"].querySelector("[data-action='open-journal-summary']").focus({ preventScroll: true });
+        return true;
       case "summary-tab":
         if (el.getAttribute("aria-selected") !== "true") selectTab(el.getAttribute("data-tab"), false, true);
         return true;
@@ -2440,7 +2511,7 @@
     renderJournal();
     if (detailTxn) fillDetails(detailTxn);
     setCopy(copyTicket.getAttribute("data-copy") || "customer");
-    if (dsDay) renderSummary();
+    if (current === "summary") renderSummary();
     renderHours();
     if (timeDraft) timeLayer.querySelector("[data-time-title]").textContent = T(timeDraft.which === "start" ? "Start time" : "End time");
     if (collDays.children.length) renderCollections();

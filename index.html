@@ -177,7 +177,8 @@
               <div class="summary__chips hscroll" data-filter-pills aria-label="Applied filters"></div>
               <p class="summary__line" data-journal-total></p>
             </div>
-            <span class="icon-btn summary__chart" aria-hidden="true"><img src="assets/icon-chart.svg" alt=""></span>
+            <!-- Opens the summary of the transactions listed below (app.js openJournalSummary) -->
+            <button class="icon-btn summary__chart" type="button" data-action="open-journal-summary" aria-label="Summary of these transactions"><img src="assets/icon-chart.svg" alt=""></button>
 
             <div class="journal-list" data-journal-list></div>
 
@@ -219,10 +220,10 @@
                 <p class="filters__label" id="fl-scheme">Processing schemes</p>
                 <div class="filters__row hscroll" role="group" aria-labelledby="fl-scheme">
                   <button class="fchip" type="button" data-group="scheme" data-value="">all</button>
-                  <button class="fchip fchip--logo" type="button" data-group="scheme" data-value="cb-1" aria-label="CB"><img src="assets/cb-small.svg" alt="" width="61" height="42"></button>
+                  <button class="fchip fchip--logo" type="button" data-group="scheme" data-value="cb" aria-label="CB"><img src="assets/cb-small.svg" alt="" width="61" height="42"></button>
                   <button class="fchip fchip--logo" type="button" data-group="scheme" data-value="mastercard" aria-label="Mastercard"><img src="assets/scheme-mastercard.svg" alt="" width="57" height="40"></button>
-                  <button class="fchip fchip--logo" type="button" data-group="scheme" data-value="cb-2" aria-label="CB"><img src="assets/cb-small.svg" alt="" width="61" height="42"></button>
-                  <button class="fchip fchip--logo" type="button" data-group="scheme" data-value="cb-3" aria-label="CB"><img src="assets/cb-small.svg" alt="" width="61" height="42"></button>
+                  <button class="fchip fchip--logo" type="button" data-group="scheme" data-value="amex" aria-label="American Express"><img src="assets/scheme-amex.svg" alt="" width="61" height="42"></button>
+                  <button class="fchip fchip--logo fchip--wide-logo" type="button" data-group="scheme" data-value="visa" aria-label="Visa"><img src="assets/scheme-visa.svg" alt="" width="61" height="30"></button>
                 </div>
                 <p class="filters__label" id="fl-collection">Remote collection status</p>
                 <div class="filters__row hscroll" role="group" aria-labelledby="fl-collection">
@@ -254,7 +255,7 @@
 
             <div class="app-panel details">
               <div class="details__card">
-                <p class="details__pan"><span data-method-only="card" data-detail="pan">∗∗∗∗ 6666</span><img src="assets/cb-small.svg" alt="CB" width="52" height="36" data-method-only="card" data-detail="scheme"><img class="details__alipay" src="assets/alipay-logo@2x.png" alt="Alipay+" width="124" height="36" data-method-only="alipay"></p>
+                <p class="details__pan"><span data-method-only="card" data-detail="pan">∗∗∗∗ 6666</span><img src="assets/cb-small.svg" alt="CB" width="52" height="36" data-detail="scheme"></p>
                 <p class="details__value"><span data-detail="amount">15,00</span> €</p>
               </div>
               <div class="details__row"><p class="details__label">Operation date</p><p class="details__value" data-detail="date">10/11/2025 at 17:12:04</p></div>
@@ -289,14 +290,17 @@
           <!-- D1 · Daily summary (menu › Daily summary)
                Figma 1732:26911 (Operations) and 1850:5027 (Payment methods); the figures are
                computed from the sample activity in app.js so that every total adds up. -->
-          <section class="view view--app" data-view="summary" aria-label="Daily summary">
+          <!-- data-ds-source: "daily" (from the menu) or "journal" (the history's chart button);
+               it shows the matching [data-ds-only] parts (styles.css, app.js renderSummary) -->
+          <section class="view view--app" data-view="summary" data-ds-source="daily" aria-label="Daily summary">
             <div class="statusbar statusbar--app">
               <span class="statusbar__time">16:25</span>
               <img class="statusbar__icons" src="assets/status-icons.svg" alt="">
             </div>
             <header class="appbar-app">
-              <button class="appbar-app__btn appbar-app__btn--left" type="button" data-action="open-menu" aria-label="Menu" aria-haspopup="dialog"><img src="assets/icon-burger-48.svg" alt=""></button>
-              <h1 class="appbar-app__title">Daily Summary</h1>
+              <button class="appbar-app__btn appbar-app__btn--left" type="button" data-action="open-menu" aria-label="Menu" aria-haspopup="dialog" data-ds-only="daily"><img src="assets/icon-burger-48.svg" alt=""></button>
+              <button class="appbar-app__btn appbar-app__btn--left" type="button" data-action="back-from-summary" aria-label="Back" data-ds-only="journal"><img src="assets/icon-back.svg" alt=""></button>
+              <h1 class="appbar-app__title"><span data-ds-only="daily">Daily Summary</span><span data-ds-only="journal">Summary</span></h1>
               <!-- Shown as in the manual; not wired -->
               <span class="appbar-app__share" aria-hidden="true"><img src="assets/icon-share.svg" alt=""></span>
             </header>
@@ -306,7 +310,8 @@
             <!-- Grey card head: the business day on show, the selected filters and the total -->
             <div class="ds-head">
               <p class="ds-head__line" data-ds-period></p>
-              <div class="ds-head__chips"><span>debit</span><span>cb ctls merch…</span></div>
+              <div class="ds-head__chips" data-ds-only="daily"><span>debit</span><span>cb ctls merch…</span></div>
+              <div class="summary__chips hscroll" data-ds-only="journal" data-ds-pills aria-label="Applied filters"></div>
               <p class="ds-head__line">Total of transactions: <span data-ds-total></span></p>
             </div>
 

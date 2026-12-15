@@ -480,10 +480,10 @@ html[lang="fr"] .receipt-label--print { left: 155px; width: 400px; }
 
 /* ---------- Alternative payments: Alipay QR (Figma 5987:4877), panel coords ---------- */
 
-/* Card sale or Alipay sale: a screen's data-method shows one of each pair. */
-[data-method="card"] [data-method-only="alipay"],
-[data-method="alipay"] [data-method-only="card"] { display: none; }
-.details__alipay { width: 124px; height: 36px; }
+/* Card, Alipay+ or WeChat Pay (history only): a screen's data-method shows only its own variant. */
+[data-method]:not([data-method="card"]) [data-method-only="card"],
+[data-method]:not([data-method="alipay"]) [data-method-only="alipay"],
+[data-method]:not([data-method="wechat"]) [data-method-only="wechat"] { display: none; }
 
 /* Present Card with QR option (5991:16356) */
 .receipt-or.qr-or { left: 20px; top: 809px; }
@@ -791,6 +791,9 @@ button.date-chip:focus-visible { outline: 4px solid var(--c-black); outline-offs
   border-radius: var(--r-key); background: var(--c-gray-50); box-shadow: var(--shadow-key);
 }
 .icon-btn img { width: 32px; height: 32px; }
+/* As a real button (the history's chart button): no browser border, same look as designed */
+button.icon-btn { appearance: none; border: 0; margin: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.icon-btn:active { background: var(--c-gray-200); }
 .summary__chart { position: absolute; left: 585px; top: 272px; }
 
 .journal-list {
@@ -890,7 +893,8 @@ button.date-chip:focus-visible { outline: 4px solid var(--c-black); outline-offs
 .fchip--logo { width: 131px; padding: 15px 35px; }
 .fchip--logo[aria-pressed="true"] { box-shadow: var(--shadow-key), inset 0 0 0 3px var(--c-black); }
 .fchip--logo img { width: auto; height: 42px; }
-.fchip:focus-visible, .bsheet__btn:focus-visible, .print-option:focus-visible { outline: 4px solid var(--c-black); outline-offset: 3px; }
+.fchip--wide-logo img { height: 30px; }   /* Visa is wider than tall: same width as the others */
+.fchip:focus-visible, .bsheet__btn:focus-visible, .print-option:focus-visible, button.icon-btn:focus-visible { outline: 4px solid var(--c-black); outline-offset: 3px; }
 
 .bsheet__btn {
   flex: 1; height: 72px; padding: 20px;
@@ -997,6 +1001,11 @@ button.menu__item:focus-visible { outline: 4px solid var(--c-black); outline-off
 }
 .ds-head__line:last-child { text-transform: uppercase; }
 .ds-head__chips { display: flex; gap: 10px; }
+/* The summary opened from the history shows that screen's filter pills (.summary__chips) */
+.ds-head .summary__chips { max-width: 680px; }
+/* Daily summary (from the menu) or the history's summary (its chart button): data-ds-source picks */
+[data-ds-source="daily"] [data-ds-only="journal"],
+[data-ds-source="journal"] [data-ds-only="daily"] { display: none; }
 .ds-head__chips span {
   padding: 4px 9px; border: 1px solid var(--c-gray-200); border-radius: 4px;
   background: var(--c-gray-100);
