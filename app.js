@@ -2395,6 +2395,18 @@
     else closeTicket(true);
   });
 
+  // A mouse position in the window (clientX, clientY) as a point on the 720 × 1600 screen.
+  // The screen can be warped onto an angled photo (views.js), where a pixel of mouse travel
+  // covers a different distance at each spot, so positions are converted, not distances.
+  function clientToScreen(clientX, clientY) {
+    var box = fit.getBoundingClientRect();
+    var scale = parseFloat(device.style.getPropertyValue("--scale"));
+    var x = (clientX - box.left) / scale - screen.offsetLeft;
+    var y = (clientY - box.top) / scale - screen.offsetTop;
+    var p = new DOMMatrix(getComputedStyle(screen).transform).inverse().transformPoint(new DOMPoint(x, y));
+    return { x: p.x / p.w, y: p.y / p.w };   // w is the perspective; 1 when the screen is flat
+  }
+
   // Mouse drag scrolls the chip rows and the list, as a finger would on the terminal.
   (function dragToScroll() {
     var drag = null;
@@ -2403,11 +2415,10 @@
       if (e.pointerType !== "mouse" || e.button !== 0) return;
       var el = e.target.closest(".hscroll, .journal-list, .ds-panel, .coll-list, .pl-details, .pl-langs");
       if (!el) return;
-      var r = el.getBoundingClientRect();
       drag = {
         el: el, x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop,
         horizontal: el.classList.contains("hscroll"),
-        kx: r.width / el.offsetWidth, ky: r.height / el.offsetHeight, moved: false
+        from: clientToScreen(e.clientX, e.clientY), moved: false
       };
     });
     window.addEventListener("pointermove", function (e) {
@@ -2417,8 +2428,9 @@
       if (!drag.moved && Math.abs(drag.horizontal ? dx : dy) < 6) return;
       drag.moved = true;
       document.body.classList.add("is-dragging");
-      if (drag.horizontal) drag.el.scrollLeft = drag.left - dx / drag.kx;
-      else drag.el.scrollTop = drag.top - dy / drag.ky;
+      var to = clientToScreen(e.clientX, e.clientY);
+      if (drag.horizontal) drag.el.scrollLeft = drag.left - (to.x - drag.from.x);
+      else drag.el.scrollTop = drag.top - (to.y - drag.from.y);
     });
     window.addEventListener("pointerup", function () {
       if (drag && drag.moved) {
