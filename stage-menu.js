@@ -3,8 +3,8 @@
  * A ☰ button in the window's top-left corner opens a small panel: which software interface
  * the terminal shows (new or old), the language of its screens (English or French, i18n.js),
  * upcoming features to switch on (wired in app.js), the page background behind the
- * terminal, whether the terminal body shows or the screen stands alone, and the drop
- * shadow. Choices are remembered in this browser.
+ * terminal, the terminal model and the angle it is seen from (views.js), whether the terminal body shows
+ * or the screen stands alone, and the drop shadow. Choices are remembered in this browser.
  *
  * So it stays out of recordings, the button fades away after a few seconds and comes back
  * when the pointer moves into the top-left corner or the button gets keyboard focus.
@@ -16,6 +16,8 @@
   var STORE_KEY = "payment-terminal:stage-bg";
   var SHADOW_KEY = "payment-terminal:device-shadow";
   var UI_KEY = "payment-terminal:ui";
+  var MODEL_KEY = "payment-terminal:model";
+  var ANGLE_KEY = "payment-terminal:angle";
   var SCREEN_ONLY_KEY = "payment-terminal:screen-only";
   var CORNER = 160;          // px from the top-left corner that wakes the button
   var FIRST_HIDE = 3000;     // ms the button stays visible after the page opens
@@ -107,6 +109,38 @@
 
   showLang(window.I18N.lang());
 
+  /* ---------- Model and angle ---------- */
+  // views.js holds the photos and warps the screen onto them. The angle stays when the model changes.
+
+  var modelGroup = document.getElementById("stageModel");
+  var angleGroup = document.getElementById("stageAngle");
+
+  // Checks the option saved under this key, if there is still one with that value.
+  function restore(group, key, fallback) {
+    var saved = null;
+    try { saved = localStorage.getItem(key); } catch (e) { /* storage blocked */ }
+    var options = group.querySelectorAll("input");
+    for (var i = 0; i < options.length; i++) options[i].checked = options[i].value === fallback;
+    for (i = 0; i < options.length; i++) if (options[i].value === saved) options[i].checked = true;
+  }
+
+  function applyView(animate) {
+    var model = modelGroup.querySelector(":checked").value;
+    var angle = angleGroup.querySelector(":checked").value;
+    window.VIEWS.set(model, angle, animate);
+    try {
+      localStorage.setItem(MODEL_KEY, model);
+      localStorage.setItem(ANGLE_KEY, angle);
+    } catch (e) { /* not remembered */ }
+  }
+
+  modelGroup.addEventListener("change", function () { applyView(true); });
+  angleGroup.addEventListener("change", function () { applyView(true); });
+
+  restore(modelGroup, MODEL_KEY, "p3");
+  restore(angleGroup, ANGLE_KEY, "front");
+  applyView(false);       // the saved view is simply there when the page opens
+
   /* ---------- Screen only (no terminal body) ---------- */
   // styles.css resizes #device to the bare screen; a resize event makes app.js re-fit it.
 
@@ -114,6 +148,7 @@
 
   function setScreenOnly(on) {
     screenOnly.checked = on;
+    modelGroup.disabled = angleGroup.disabled = on;   // the bare screen has neither
     document.body.classList.toggle("screen-only", on);
     window.dispatchEvent(new Event("resize"));
     try { localStorage.setItem(SCREEN_ONLY_KEY, on ? "on" : "off"); } catch (e) { /* not remembered */ }

@@ -43,6 +43,7 @@ img { display: block; }
 .stage-menu__panel {
   position: absolute; top: 52px; left: 0;
   width: 232px; padding: 16px;
+  max-height: calc(100vh - 84px); overflow-y: auto;   /* scrolls on a short window */
   background: #fff; border-radius: 14px;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.16);
   animation: stage-menu-in 160ms ease-out;
@@ -90,10 +91,12 @@ img { display: block; }
 
 .stage-menu__group + .stage-menu__group { margin-top: 20px; }
 .segmented {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 2px;
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;
   padding: 2px; border-radius: 10px; background: #ececee;
 }
 .segmented__option { position: relative; cursor: pointer; }
+.stage-menu__group:disabled .segmented { opacity: 0.45; }
+.stage-menu__group:disabled .segmented * { cursor: default; }
 .segmented__option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .segmented__option span {
   display: block; padding: 7px 0; border-radius: 8px;
@@ -153,7 +156,7 @@ img { display: block; }
   border-radius: 110px 110px 80px 80px;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.28);
 }
-.no-device-shadow .device::before { box-shadow: none; }   /* stage menu › Drop shadow off */
+.no-device-shadow .device::before { display: none; }   /* stage menu › Drop shadow off */
 .screen {
   position: absolute; left: 47px; top: 362px;
   width: var(--screen-w);
@@ -178,15 +181,6 @@ img { display: block; }
   border-radius: 66px;
   background: #010101;
 }
-/* Stage menu › Screen only: the terminal body goes, the 720 × 1600 screen stands alone
-   at its native proportions (no squeeze into the photo's display), with square corners.
-   app.js re-fits the window to the new size. The shadow moves to the screen. */
-.screen-only .device { width: var(--screen-w); height: var(--screen-h); }
-.screen-only .device__body,
-.screen-only .device__display,
-.screen-only .device__notch { display: none; }
-.screen-only .screen { left: 0; top: 0; transform: none; clip-path: none; }
-.screen-only .device::before { inset: 0; border-radius: 0; }
 
 /* Camera notch, cut from the same image and laid over the screen, as on the device. */
 /* Starts 6 px up inside the black bezel so the notch joins the bezel with no gap;
@@ -198,6 +192,71 @@ img { display: block; }
   clip-path: path("M0 0 H84 V7 C72 7 70 11 70 21 A28 28 0 0 1 14 21 C14 11 12 7 0 7 Z");
   pointer-events: none;
 }
+
+/* The other photos (stage menu › Model and Angle). views.js sets the --view-* values: the photo is cropped
+   to the terminal and the screen is warped onto the photo's display. The screen's shape has a
+   hole for the camera, so the photo's own camera shows and no notch is laid over it. */
+.device__edge { display: none; }
+.device.is-warped { width: var(--view-w); height: var(--view-h); }
+.is-warped .device__body {
+  left: calc(-1 * var(--view-x)); top: calc(-1 * var(--view-y));
+  width: 2000px; height: 2000px;
+}
+.is-warped .device__display,
+.is-warped .device__notch { display: none; }
+.is-warped .screen {
+  left: 0; top: 0;
+  transform: var(--view-matrix);
+  clip-path: var(--view-shape);
+}
+/* A black line around the screen, over the photo's grey display edge (as .device__display). */
+.is-warped.has-outline .device__edge {
+  display: block; position: absolute; left: 0; top: 0;
+  width: var(--screen-w); height: var(--screen-h);
+  overflow: visible;
+  transform-origin: 0 0; transform: var(--view-matrix);
+  fill: #010101; stroke: #010101; stroke-width: 16px;   /* 8 px of it shows */
+}
+/* The shadow is an image baked from the photo's outline, blurred, with 200 px to spare on
+   each side: a live filter would be re-blurred on every repaint (see .device::before above). */
+body:not(.screen-only) .device.is-warped::before {
+  left: calc(-200px - var(--view-x)); top: calc(-170px - var(--view-y));
+  width: 2400px; height: 2400px; border-radius: 0; box-shadow: none;
+  background: var(--view-shadow) 0 0 / 100% 100% no-repeat; opacity: 0.28;
+}
+
+/* While the terminal turns from one view to another (views.js), its photos and shadows are laid
+   over each other here, in place of the ones at rest. plus-lighter adds two opacities that sum
+   to 1, so the terminal stays solid halfway; a plain fade would let the background through. */
+.device__shadows, .device__photos { display: none; }
+.is-turning .device__shadows, .is-turning .device__photos {
+  display: block; position: absolute; inset: 0;
+  isolation: isolate; pointer-events: none;
+}
+.device__shadows img, .device__photos img {
+  position: absolute; left: 0; top: 0; height: auto;
+  transform-origin: 0 0; will-change: transform, opacity;
+  mix-blend-mode: plus-lighter;
+}
+.is-turning .device__shadows { opacity: 0.28; }
+.is-turning .device__body,
+.device.is-turning::before { display: none; }
+.is-turning .screen { will-change: transform; }
+.no-device-shadow .device__shadows { visibility: hidden; }
+
+/* Stage menu › Screen only: the terminal body goes, the 720 × 1600 screen stands alone
+   at its native proportions (no squeeze into the photo's display), with square corners.
+   app.js re-fits the window to the new size. The shadow moves to the screen.
+   Kept below the photo rules above, which it overrides. */
+.screen-only .device { width: var(--screen-w); height: var(--screen-h); }
+.screen-only .device__body,
+.screen-only .device__display,
+.screen-only .device__edge,
+.screen-only .device__shadows,
+.screen-only .device__photos,
+.screen-only .device__notch { display: none; }
+.screen-only .screen { left: 0; top: 0; transform: none; clip-path: none; }
+.screen-only .device::before { inset: 0; border-radius: 0; }
 
 /* ---------- Views ---------- */
 

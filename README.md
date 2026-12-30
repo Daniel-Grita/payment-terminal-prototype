@@ -1,8 +1,8 @@
 # PayXpress payment terminal — interactive prototype
 
 A code-built version of the PayXpress terminal app designed in Figma ("PayXpress Compose"),
-shown inside a Sunmi P3 terminal (camera notch included) for usability testing and
-recording in a desktop browser.
+shown inside a Sunmi P3 or a second Sunmi terminal (camera notch included), from the front or
+at an angle, for usability testing and recording in a desktop browser.
 
 Unlike a Figma prototype, it behaves like the real thing where it matters: the keypad takes
 any amount and the payment runs through with it, approved sales show up in the history and
@@ -144,6 +144,13 @@ The ☰ in the window's top-left corner, outside the terminal, opens the stage s
   live text with the same colours and the same sweep-in.
 - **Background** has eight presets, including green and blue screen for keying, plus a
   custom colour picker or hex field.
+- **Model** switches the terminal between the **P3** and **Model 2**, a second Sunmi terminal.
+- **Angle** shows the terminal from its **Left** side, the **Front** or its **Right** side. The
+  app stays live and clickable on the tilted screen. Model and Angle are off with Screen only.
+  The terminal turns from one view to the next in 650 ms (950 ms from side to side, passing
+  the front); a new choice mid-turn carries on from where it is. With reduced motion on, it
+  swaps at once. The first turn after opening the page can drop a few frames while the photos
+  load, so turn it once before recording.
 - **Screen only** hides the terminal body: the screen stands alone at its native
   720 × 1600 proportions, with square corners, sized to fit the window.
 - **Drop shadow** turns the terminal's shadow (or the bare screen's) on or off.
@@ -158,13 +165,27 @@ it back. Esc or a click outside closes the panel.
 |---|---|
 | `index.html` | Markup for every screen, the menu and the stage menu |
 | `app.js` | Navigation, timers and the logic of each flow; the payment screens are rendered from one template |
-| `stage-menu.js` | Stage menu: interface, language, background, screen only and shadow, outside the terminal |
+| `stage-menu.js` | Stage menu: interface, language, background, model, angle, screen only and shadow, outside the terminal |
+| `views.js` | The terminal photos, the transform that warps the screen onto them, and the turn from one to the next |
 | `i18n.js` | English → French dictionary; translates the screens in place and gives `app.js` its `T()` |
 | `styles.css` | Layout at the design's native 720 × 1600, scaled to fit the window |
 | `tokens.css` | Colour, type, radius, shadow and motion values read from Figma |
 | `assets/` | Icons, artwork and animations exported from Figma |
 | `serve.mjs` | Zero-dependency local server |
 | `.design/` | Brief, flow map, task list and design review |
+
+## Adding a terminal photo
+
+1. Save the photo as `assets/terminal-<model>-<angle>.webp`: 2000 × 2000, transparent background.
+2. Bake its shadow, `terminal-<model>-<angle>-shadow.webp`, once with [ffmpeg](https://ffmpeg.org) (the prototype itself doesn't need it):
+
+   ```bash
+   ffmpeg -i photo.webp -vf "format=gbrap,pad=2400:2400:200:200:color=black@0,lutrgb=r=0:g=0:b=0,gblur=sigma=40:planes=8,scale=600:600,format=bgra" -c:v libwebp -q:v 80 photo-shadow.webp
+   ```
+3. Add an entry to `views.js` with the crop and the display's four corners, in photo pixels
+   (`outline: true` only if the bezel is black). A new model also needs its option in the stage
+   menu (`index.html`, `#stageModel`).
+4. Zoom in on each corner and adjust until none of the photo's own display shows.
 
 ## Notes
 
