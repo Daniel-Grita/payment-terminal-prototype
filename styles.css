@@ -225,24 +225,10 @@ body:not(.screen-only) .device.is-warped::before {
   background: var(--view-shadow) 0 0 / 100% 100% no-repeat; opacity: 0.28;
 }
 
-/* While the terminal turns from one view to another (views.js), its photos and shadows are laid
-   over each other here, in place of the ones at rest. plus-lighter adds two opacities that sum
-   to 1, so the terminal stays solid halfway; a plain fade would let the background through. */
-.device__shadows, .device__photos { display: none; }
-.is-turning .device__shadows, .is-turning .device__photos {
-  display: block; position: absolute; inset: 0;
-  isolation: isolate; pointer-events: none;
-}
-.device__shadows img, .device__photos img {
-  position: absolute; left: 0; top: 0; height: auto;
-  transform-origin: 0 0; will-change: transform, opacity;
-  mix-blend-mode: plus-lighter;
-}
-.is-turning .device__shadows { opacity: 0.28; }
-.is-turning .device__body,
-.device.is-turning::before { display: none; }
-.is-turning .screen { will-change: transform; }
-.no-device-shadow .device__shadows { visibility: hidden; }
+/* The terminal on its way out while another view swipes in (views.js): a copy, under the live one. */
+.stage { isolation: isolate; }
+.device-fit.is-leaving { position: fixed; z-index: -1; pointer-events: none; }
+.screen-only .device-fit.is-leaving { display: none; }
 
 /* Stage menu › Screen only: the terminal body goes, the 720 × 1600 screen stands alone
    at its native proportions (no squeeze into the photo's display), with square corners.
@@ -252,8 +238,6 @@ body:not(.screen-only) .device.is-warped::before {
 .screen-only .device__body,
 .screen-only .device__display,
 .screen-only .device__edge,
-.screen-only .device__shadows,
-.screen-only .device__photos,
 .screen-only .device__notch { display: none; }
 .screen-only .screen { left: 0; top: 0; transform: none; clip-path: none; }
 .screen-only .device::before { inset: 0; border-radius: 0; }
