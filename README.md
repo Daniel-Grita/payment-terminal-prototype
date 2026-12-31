@@ -147,10 +147,10 @@ The ☰ in the window's top-left corner, outside the terminal, opens the stage s
 - **Model** switches the terminal between the **P3** and **Model 2**, a second Sunmi terminal.
 - **Angle** shows the terminal from its **Left** side, the **Front** or its **Right** side. The
   app stays live and clickable on the tilted screen. Model and Angle are off with Screen only.
-  The terminal turns from one view to the next in 650 ms (950 ms from side to side, passing
-  the front); a new choice mid-turn carries on from where it is. With reduced motion on, it
-  swaps at once. The first turn after opening the page can drop a few frames while the photos
-  load, so turn it once before recording.
+  The terminal swipes up and fades out while the next one swipes up into its place, in 670 ms;
+  a new choice mid-swipe carries on from where it is. With reduced motion on, it swaps at once.
+  The first swipe to a view after opening the page can drop a few frames while its photo loads,
+  so switch once before recording.
 - **Screen only** hides the terminal body: the screen stands alone at its native
   720 × 1600 proportions, with square corners, sized to fit the window.
 - **Drop shadow** turns the terminal's shadow (or the bare screen's) on or off.
@@ -166,7 +166,7 @@ it back. Esc or a click outside closes the panel.
 | `index.html` | Markup for every screen, the menu and the stage menu |
 | `app.js` | Navigation, timers and the logic of each flow; the payment screens are rendered from one template |
 | `stage-menu.js` | Stage menu: interface, language, background, model, angle, screen only and shadow, outside the terminal |
-| `views.js` | The terminal photos, the transform that warps the screen onto them, and the turn from one to the next |
+| `views.js` | The terminal photos, the transform that warps the screen onto them, and the swipe from one to the next |
 | `i18n.js` | English → French dictionary; translates the screens in place and gives `app.js` its `T()` |
 | `styles.css` | Layout at the design's native 720 × 1600, scaled to fit the window |
 | `tokens.css` | Colour, type, radius, shadow and motion values read from Figma |

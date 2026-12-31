@@ -1,5 +1,5 @@
 /*
- * Views — the photos the terminal can be shown in, and the turn from one to the next.
+ * Views — the photos the terminal can be shown in, and the swipe from one to the next.
  * Prototype chrome, not part of the terminal design. The stage menu picks the view.
  *
  * Each photo is 2000 × 2000 with a transparent background: assets/terminal-<model>-<angle>.webp,
@@ -10,8 +10,7 @@
  * The live 720 × 1600 screen is warped onto those corners, so there is one app for every view.
  * outline: true draws a thin black line around the screen, to cover the photo's grey display
  * edge. Only for a black bezel: on a grey one it would show as a ring.
- * The P3's front view is laid out by styles.css when at rest (flat: true); its values here only
- * serve the turn.
+ * The P3's front view needs only its photo: styles.css lays it out (flat: true).
  */
 (function () {
   "use strict";
@@ -32,10 +31,7 @@
       },
       front: {
         flat: true,
-        outline: true,
-        photo: "assets/terminal-device.webp", size: [796, 2000],
-        crop: [0, 0, 796, 2000],
-        corners: [[47, 362], [748, 362], [748, 1915], [47, 1915]]
+        photo: "assets/terminal-device.webp"
       },
       right: {
         outline: true,
@@ -86,180 +82,130 @@
     ]);
   }
 
-  // Corners moved to a new origin and scaled: photo to device to window, and back.
-  function place(corners, x, y, scale) {
-    return corners.map(function (c) { return [(c[0] - x) * scale, (c[1] - y) * scale]; });
-  }
-
   function load(src) {
     var img = body.cloneNode();
     img.src = src;
     return img.decode().then(function () { return img; });
   }
 
-  // A view with its photo and shadow, ready to paint.
+  // A view with its photo ready to paint, and its shadow, which styles.css draws from the same URL.
   function loadView(model, angle) {
     var view = VIEWS[model][angle];
+    if (view.flat) return load(view.photo).then(function (photo) { return { view: view, photo: photo }; });
     var name = "assets/terminal-" + model + "-" + angle;
-    return Promise.all([load(view.photo || name + ".webp"), load(name + "-shadow.webp")])
+    return Promise.all([load(name + ".webp"), load(name + "-shadow.webp")])
       .then(function (images) { return { view: view, photo: images[0], shadow: images[1] }; });
   }
 
-  /* ---------- At rest ---------- */
-
-  // Sizes the device to a view and puts the screen on its display. A flat view gets the same
-  // layout while it turns, and styles.css's own once it rests.
-  function lay(view, shadowSrc, turning) {
-    var vars = {
-      "--view-x": view.crop[0] + "px", "--view-y": view.crop[1] + "px",
-      "--view-w": view.crop[2] + "px", "--view-h": view.crop[3] + "px",
-      "--view-matrix": warp(place(view.corners, view.crop[0], view.crop[1], 1)).toString(),
-      "--view-shadow": 'url("' + shadowSrc + '")'
-    };
-    for (var name in vars) device.style.setProperty(name, vars[name]);
-    device.classList.toggle("is-warped", turning || !view.flat);
+  // Puts the terminal in a view: its photo, the device sized to it and the screen on its display.
+  function show(next) {
+    var view = next.view;
+    if (!view.flat) {
+      var x = view.crop[0], y = view.crop[1];
+      var vars = {
+        "--view-x": x + "px", "--view-y": y + "px",
+        "--view-w": view.crop[2] + "px", "--view-h": view.crop[3] + "px",
+        "--view-matrix": warp(view.corners.map(function (c) { return [c[0] - x, c[1] - y]; })).toString(),
+        "--view-shadow": 'url("' + next.shadow.getAttribute("src") + '")'
+      };
+      for (var name in vars) device.style.setProperty(name, vars[name]);
+    }
+    device.classList.toggle("is-warped", !view.flat);
     device.classList.toggle("has-outline", !!view.outline);
-    device.classList.toggle("is-turning", turning);
+    body.replaceWith(next.photo);
+    body = next.photo;
     window.dispatchEvent(new Event("resize"));   // app.js re-fits the device to its new size
   }
 
-  function rest(stop) {
-    turn = null;
-    stop.photo.className = "device__body";
-    stop.photo.removeAttribute("style");
-    body.replaceWith(stop.photo);
-    body = stop.photo;
-    shadows.textContent = photos.textContent = "";
-    lay(stop.view, stop.shadow.getAttribute("src"), false);
+  /* ---------- The swipe ---------- */
+  // The terminal on show moves up and fades out, and the next one follows it up from below into
+  // its place. The one leaving is a frozen copy, so the app stays live on the one arriving.
+  // The next one turns solid while the other is still fading, so the stage is never empty.
+  // travel: how far it moves, as a share of the window's height. scale: its size at the far end.
+  var OUT = {
+    travel: 0.25, scale: 0.92,
+    move: { duration: 250, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "forwards" },
+    fade: { duration: 300, easing: "ease", fill: "forwards" }
+  };
+  var IN = {
+    travel: 0.25, scale: 0.92,
+    move: { duration: 650, delay: 20, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "backwards" },
+    fade: { duration: 250, delay: 20, easing: "linear", fill: "backwards" }
+  };
+
+  // Moves an element between two states: { y, scale, opacity }. Resolves once it has arrived.
+  function swipe(el, from, to, timing) {
+    function transform(at) { return "translateY(" + at.y + "px) scale(" + at.scale + ")"; }
+    return Promise.all([
+      el.animate({ transform: [transform(from), transform(to)] }, timing.move).finished,
+      el.animate({ opacity: [from.opacity, to.opacity] }, timing.fade).finished
+    ]);
   }
 
-  /* ---------- The turn ---------- */
-  // The screen's four corners travel from one display to the next, and the app stays live on
-  // them. The photos are warped to keep their displays on those same corners while one
-  // dissolves into the other, so only the terminal's body changes, never the screen's edge.
-
-  var STEP = 650;            // ms from one angle to the next
-  var STEP_THROUGH = 950;    // ms from side to side, passing the front
-  var STEP_BACK = 0.13;      // how much smaller it gets halfway, so its body stays in the window
-
-  var turn = null;           // the turn under way: { corners (in the window), layers, frame }
-  var shadows = layerGroup("device__shadows");
-  var photos = layerGroup("device__photos");
-
-  function layerGroup(className) {
-    var group = document.createElement("div");
-    group.className = className;
-    group.setAttribute("aria-hidden", "true");
-    device.insertBefore(group, body);
-    return group;
+  function cssAnimations(el) {
+    return el.getAnimations({ subtree: true }).filter(function (a) { return a instanceof CSSAnimation; });
   }
 
-  function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(2 - 2 * t, 3) / 2; }
-
-  // How much of the terminal is display. The lower it is, the more body there is to give the
-  // photo away when it is warped far from its own angle.
-  function displayShare(view) {
-    var c = view.corners;
-    return (c[1][0] - c[0][0]) * (c[3][1] - c[0][1]) / (view.crop[2] * view.crop[3]);
-  }
-
-  // 0 to 1 in the middle of a step, nearer to the end where the bulkier photo belongs.
-  function dissolve(p, late) {
-    var t = Math.min(Math.max((p - (late ? 0.4 : 0.2)) / 0.4, 0), 1);
-    return t * t * (3 - 2 * t);
-  }
-
-  function mix(a, b, t) {
-    return a.map(function (c, i) { return [c[0] + (b[i][0] - c[0]) * t, c[1] + (b[i][1] - c[1]) * t]; });
-  }
-
-  // Where a view's display sits in the window: lays the view out to measure it, unpainted.
-  function windowCorners(stop) {
-    lay(stop.view, stop.shadow.getAttribute("src"), true);
-    var at = origin();
-    return place(place(stop.view.corners, stop.view.crop[0], stop.view.crop[1], at.scale), -at.x, -at.y, 1);
-  }
-
-  function origin() {
-    var box = fit.getBoundingClientRect();
-    return { x: box.left, y: box.top, scale: parseFloat(device.style.getPropertyValue("--scale")) };
-  }
-
-  function addLayer(stop, opacity) {
-    var size = stop.view.size || [2000, 2000];
-    stop.photo.className = stop.shadow.className = "";
-    stop.photo.style.width = size[0] + "px";
-    stop.shadow.style.width = size[0] + 400 + "px";     // baked with 200 px to spare on each side
-    shadows.appendChild(stop.shadow);
-    photos.appendChild(stop.photo);
-    return {
-      stop: stop, opacity: opacity, from: opacity,
-      toScreen: warp(stop.view.corners).inverse()        // photo pixels to screen units
-    };
-  }
-
-  // Turns through the stops to the last one. A turn already under way hands over from where it
-  // is, so a new choice never waits and never jumps.
-  function turnTo(current, stops) {
-    var target = stops[stops.length - 1];
-    if (turn) cancelAnimationFrame(turn.frame);
-    var from = turn ? turn.layers : [addLayer(current, 1)];
-    from.forEach(function (layer) { layer.from = layer.opacity; });
-    var path = [turn ? turn.corners : windowCorners(current)].concat(stops.map(windowCorners));
-    var at = origin();                                   // the target's layout, from here on
-    var layers = from.concat(stops.map(function (stop) { return addLayer(stop, 0); }));
-    var steps = stops.length;
-    var late = [current].concat(stops).map(function (stop, i, all) {
-      return i > 0 && displayShare(stop.view) < displayShare(all[i - 1].view);
+  // A copy of the terminal as it looks now, laid exactly over it. It comes after the terminal in
+  // the document and has no ids or field names, so app.js never finds it in place of the real one.
+  function freeze(left, top) {
+    var copy = fit.cloneNode(true);
+    var from = fit.querySelectorAll("*"), to = copy.querySelectorAll("*");
+    copy.removeAttribute("id");
+    copy.classList.add("is-leaving");
+    copy.setAttribute("aria-hidden", "true");
+    copy.inert = true;
+    copy.style.left = left + "px";
+    copy.style.top = top + "px";
+    to.forEach(function (el) {
+      el.removeAttribute("id");
+      el.removeAttribute("name");
+      if (el.tagName === "IMG") el.decoding = "sync";    // painted at once, with no blank frame
     });
-    var duration = steps > 1 ? STEP_THROUGH : STEP;
-    var start = null;
-    turn = { corners: path[0], layers: layers, frame: 0 };
+    fit.after(copy);
+    // What a clone leaves behind: scroll positions, and how far the CSS animations have run.
+    from.forEach(function (el, i) {
+      if (el.scrollTop) to[i].scrollTop = el.scrollTop;
+      if (el.scrollLeft) to[i].scrollLeft = el.scrollLeft;
+    });
+    var played = cssAnimations(fit);
+    cssAnimations(copy).forEach(function (a, i) { if (played[i]) a.currentTime = played[i].currentTime; });
+    return copy;
+  }
 
-    function frame(now) {
-      if (start === null) start = now;
-      // A frame carries the time it was due, which can be just before the start.
-      var t = Math.min(Math.max((now - start) / duration, 0), 1);
-      if (t === 1) { rest(target); return; }
-      var p = easeInOut(t) * steps;
-      var i = Math.min(Math.floor(p), steps - 1);
-      var size = 1 - STEP_BACK * Math.sin(Math.PI * p / steps);
-      var cx = window.innerWidth / 2, cy = window.innerHeight / 2;
-      turn.corners = place(place(mix(path[i], path[i + 1], p - i), cx, cy, size), -cx, -cy, 1);
-      var onDevice = warp(place(turn.corners, at.x, at.y, 1 / at.scale));
-      device.style.setProperty("--view-matrix", onDevice.toString());
-      layers.forEach(function (layer, n) {
-        var k = n - from.length + 1;                     // 0 or less: a layer we turn away from
-        layer.opacity = k > 0
-          ? dissolve(p - k + 1, late[k]) - (k < steps ? dissolve(p - k, late[k + 1]) : 0)
-          : layer.from * (1 - dissolve(p, late[1]));
-        var onPhoto = onDevice.multiply(layer.toScreen);
-        layer.stop.photo.style.transform = onPhoto.toString();
-        layer.stop.shadow.style.transform = onPhoto.translate(-200, -170).toString();
-        layer.stop.photo.style.opacity = layer.stop.shadow.style.opacity = layer.opacity;
-      });
-      turn.frame = requestAnimationFrame(frame);
+  // A swipe already under way carries on: the terminal on its way in leaves from where it is.
+  function swipeTo(next) {
+    var style = getComputedStyle(fit), matrix = new DOMMatrix(style.transform);
+    var now = { y: matrix.m42, scale: matrix.m11, opacity: Number(style.opacity) };
+    var height = window.innerHeight;
+    if (now.opacity > 0) {
+      var box = fit.getBoundingClientRect();             // scaled about its centre, and moved by y
+      var copy = freeze(box.left + (box.width - parseFloat(style.width)) / 2,
+        box.top + (box.height - parseFloat(style.height)) / 2 - now.y);
+      swipe(copy, now, { y: -height * OUT.travel, scale: OUT.scale, opacity: 0 }, OUT)
+        .then(function () { copy.remove(); });
     }
-    frame(performance.now());                            // paints the start in this same frame
+    fit.getAnimations().forEach(function (a) { a.cancel(); });
+    show(next);
+    swipe(fit, { y: height * IN.travel, scale: IN.scale, opacity: 0 }, { y: 0, scale: 1, opacity: 1 }, IN)
+      .catch(function () { /* cancelled: another view was picked meanwhile */ });
   }
 
   var request = 0;
   var chosen = { model: "p3", angle: "front" };          // as in index.html
 
   window.VIEWS = {
-    // Waits for the images, then turns to the view, or swaps to it at once. If another view was
+    // Waits for the images, then swipes to the view, or swaps to it at once. If another view was
     // asked for meanwhile, this one is dropped; if a photo fails to load, the current view stays.
     set: function (model, angle, animate) {
       var mine = ++request;
       if (model === chosen.model && angle === chosen.angle) return;
-      var through = model === chosen.model && angle !== "front" && chosen.angle !== "front";
-      Promise.all([loadView(chosen.model, chosen.angle)]
-        .concat(through ? loadView(model, "front") : [], loadView(model, angle)))
-        .then(function (stops) {
+      loadView(model, angle)
+        .then(function (next) {
           if (mine !== request) return;
           chosen = { model: model, angle: angle };
-          if (animate && !reducedMotion.matches) turnTo(stops[0], stops.slice(1));
-          else rest(stops[stops.length - 1]);
+          if (animate && !reducedMotion.matches) swipeTo(next);
+          else show(next);
         })
         .catch(function (err) { console.warn("Terminal view not loaded: " + model + " " + angle, err); });
     }
